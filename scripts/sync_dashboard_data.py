@@ -43,7 +43,7 @@ BOLIVIAN_MOBILE_RE = re.compile(
     r"(?:[67]\d{3}[\s\-\u2013\u2014]?\d{4}|[67]\d{2}[\s\-\u2013\u2014]\d{5})"
     r"|(?<!\d)(?<!\d\.)[67]\d{7}"
     r"|(?<![A-Za-zÀ-ÿ])(?:celular|tel[eé]fono|telf|cel|tel|m[oó]vil|whatsapp|wsp)"
-    r"(?:\.(?>\s*)(?:[:#-](?>\s*))?|(?>\s*)[:#-](?>\s*)|(?>\s+))"
+    r"(?:\.(?>\s*)(?:[:#\u2013\u2014-](?>\s*))?|(?>\s*)[:#-](?>\s*)|(?>\s+))"
     r"[67](?:\d{3}[\s\-\u2013\u2014]\d{4}|\d{2}[\s\-\u2013\u2014]\d{5})"
     r")(?!\d)",
     re.IGNORECASE,
@@ -497,16 +497,12 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
         if prev is not None:
             if prev["nombre"]:
                 nombre = prev["nombre"]
-            if not clean_str(row.get("subtipos_reportados")) or (
-                reportados <= 0 and prev["reportados"] > 0
-            ):
+            if prev["reportados"] > 0 or not clean_str(row.get("subtipos_reportados")):
                 reportados = prev["reportados"]
-            if not clean_str(row.get("subtipos_capturados")) or (
-                capturados <= 0 and prev["capturados"] > 0
-            ):
+            if prev["capturados"] > 0 or not clean_str(row.get("subtipos_capturados")):
                 capturados = prev["capturados"]
-            if not clean_str(row.get("publicaciones_observadas_task34")) or (
-                observado_total <= 0 and prev["observadoTotal"] > 0
+            if prev["observadoTotal"] > 0 or not clean_str(
+                row.get("publicaciones_observadas_task34")
             ):
                 observado_total = prev["observadoTotal"]
         cat_meta_lookup[c] = {
