@@ -1,0 +1,108 @@
+name: Validate ODKN, Data, and Dashboard
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Strict validation and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.12'
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install Python dependencies
+        run: uv sync --frozen
+
+      - name: Reject symlinks in knowledge/ and data/processed/
+        run: |
+          symlinks="$(find knowledge data/processed -type l)"
+          if [ -n "$symlinks" ]; then
+            echo "::error::Unexpected symlinks detected:"
+            echo "$symlinks"
+            exit 1
+          fi
+
+      - name: Verify sync-odkn idempotency and CSV hygiene
+        run: |
+          uv run seprec-data sync-odkn --knowledge-dir knowledge --data-dir data/processed
+          git diff --exit-code -- knowledge/ data/processed/
+
+      - name: Fetch and verify pinned OKF v0.3 validator
+        env:
+          OKF_VALIDATE_URL: https://raw.githubusercontent.com/andres-chirinos/odkn/a63cb2eff6d21aaf8b63097cb68f103c9e1c7167/skills/okf-generate/scripts/validate.py
+          OKF_VALIDATE_SHA256: 7f92df7d6a2118a5b7e5c388aa97de48f6ad31b942abc9e2fc7d344830661f49
+        run: |
+          set -o pipefail
+          curl -fsSL "$OKF_VALIDATE_URL" -o "$RUNNER_TEMP/okf_validate.py"
+          printf '%s  %s\n' "$OKF_VALIDATE_SHA256" "$RUNNER_TEMP/okf_validate.py" | sha256sum -c -
+
+      - name: Run OKF v0.3 strict validation
+        run: uv run python "$RUNNER_TEMP/okf_validate.py" --strict knowledge
+
+      - name: Run ODKN strict validation (require empty JSON array)
+        run: |
+          uv run odkn validate --check-crosswalk --strict --json knowledge > "$RUNNER_TEMP/odkn_validate.json"
+          uv run python - "$RUNNER_TEMP/odkn_validate.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          payload = json.loads(path.read_text(encoding="utf-8"))
+          if payload != []:
+              print("ODKN validation returned findings:", json.dumps(payload, ensure_ascii=False, indent=2), file=sys.stderr)
+              sys.exit(1)
+          print("odkn validate --check-crosswalk --strict --json returned []")
+          PY
+
+      - name: Check contract-first variable index
+        run: uv run odkn schema-index --check knowledge
+
+      - name: Pack and verify ODKN bundle archive
+        run: |
+          uv run odkn pack knowledge -o "$RUNNER_TEMP/seprec-knowledge.tar.gz"
+          uv run odkn verify --all --min-trust discovery "$RUNNER_TEMP/seprec-knowledge.tar.gz"
+
+      - name: Run unit and integration tests
+        run: uv run pytest tests/test_*.py -v
+
+      - name: Sync dashboard data and build static explorer
+        run: uv run python scripts/sync_dashboard_data.py
+
+      - name: Install dashboard dependencies
+        working-directory: dashboard
+        run: npm ci
+
+      - name: Build static Astro explorer
+        working-directory: dashboard
+        env:
+          SITE_URL: https://www.andreschirinos.com
+          BASE_PATH: /seprec-data/
+        run: npm run build
