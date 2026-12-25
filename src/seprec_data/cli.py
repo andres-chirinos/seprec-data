@@ -71,20 +71,44 @@ def _validate_http_options(
 
 
 def _normalize_base_url(raw_url: str) -> str:
+    if any(ord(ch) < 32 or 0x7F <= ord(ch) <= 0x9F for ch in raw_url):
+        raise click.BadParameter(
+            "must be a valid http(s) URL without control characters.",
+            param_hint="--base-url",
+        )
     cleaned = raw_url.strip()
-    if not cleaned or any(ord(ch) <= 32 or ord(ch) == 127 for ch in cleaned):
+    if not cleaned or any(ch.isspace() for ch in cleaned):
         raise click.BadParameter("must be a valid http(s) URL without whitespace.", param_hint="--base-url")
+    if any(ch in cleaned for ch in ("?", "#", ";")):
+        raise click.BadParameter(
+            "must be an http:// or https:// base URL without credentials, query, params, or fragment.",
+            param_hint="--base-url",
+        )
     parsed = urlparse(cleaned)
     if (
         parsed.scheme not in ("http", "https")
-        or not parsed.netloc
+        or not parsed.hostname
         or parsed.query
+        or parsed.params
         or parsed.fragment
         or parsed.username is not None
         or parsed.password is not None
     ):
         raise click.BadParameter(
-            "must be an http:// or https:// base URL without credentials, query, or fragment.",
+            "must be an http:// or https:// base URL without credentials, query, params, or fragment.",
+            param_hint="--base-url",
+        )
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise click.BadParameter("must contain a valid port number.", param_hint="--base-url") from exc
+    if port is not None and not (1 <= port <= 65535):
+        raise click.BadParameter("must contain a valid port number.", param_hint="--base-url")
+    if ".." in parsed.path.split("/"):
+        raise click.BadParameter("must not contain '..' path segments.", param_hint="--base-url")
+    if parsed.scheme == "http" and parsed.hostname.lower() not in {"localhost", "127.0.0.1", "::1"}:
+        raise click.BadParameter(
+            "plaintext http:// is only allowed for loopback hosts (localhost, 127.0.0.1, ::1); use https://.",
             param_hint="--base-url",
         )
     return cleaned.rstrip("/") + "/"
@@ -427,10 +451,15 @@ def empresas_cmd(
     out_csv = out_dir / "seprec_empresas_resumen.csv"
     out_pq = out_dir / "seprec_empresas_resumen.parquet"
 
+    normalized_base_url = _normalize_base_url(base_url)
+
     if mode.lower() == "sample":
         rows: list[dict[str, Any]] = []
         if input_json.exists():
-            rows.extend(load_empresa_sample_file(input_json))
+            try:
+                rows.extend(load_empresa_sample_file(input_json))
+            except (ValueError, OSError) as exc:
+                raise click.ClickException(str(exc)) from exc
         if notebook.exists():
             rows.extend(extract_embedded_analisis_sample(notebook))
         rows = upsert_records_by_id([], rows, sort_desc_numeric_id=True)
@@ -446,7 +475,6 @@ def empresas_cmd(
         if max_pages is not None and max_pages < 1:
             raise click.BadParameter(f"must be >= 1 (got {max_pages}).", param_hint="--max-pages")
         _validate_http_options(min_interval, jitter, timeout, max_retries)
-        normalized_base_url = _normalize_base_url(base_url)
 
         existing_rows = read_csv_rows(out_csv)
         merged_by_id: dict[str, dict[str, Any]] = {}

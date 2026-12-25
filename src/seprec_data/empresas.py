@@ -285,10 +285,7 @@ def extract_empresa_detail_row(
     }
 
 
-def load_empresa_detail_file(path: Path) -> dict[str, Any]:
-    """Load an informacionBasicaEmpresa JSON file (infers establecimiento_id from filename)."""
-    target = Path(path)
-    payload = json.loads(target.read_text(encoding="utf-8"))
+def _empresa_source_meta(target: Path) -> tuple[str | None, str]:
     est_id: str | None = None
     match = re.match(r"^result_(\d+)_(\d+)\.json$", target.name)
     if match:
@@ -297,29 +294,56 @@ def load_empresa_detail_file(path: Path) -> dict[str, Any]:
         source_label = target.resolve().relative_to(Path.cwd().resolve()).as_posix()
     except ValueError:
         source_label = target.name
+    return est_id, f"repo_file:{source_label}"
+
+
+def load_empresa_detail_file(path: Path) -> dict[str, Any]:
+    """Load an informacionBasicaEmpresa JSON file (infers establecimiento_id from filename)."""
+    target = Path(path)
+    payload = json.loads(target.read_text(encoding="utf-8"))
+    est_id, fuente_captura = _empresa_source_meta(target)
     return extract_empresa_detail_row(
         payload,
         establecimiento_id=est_id,
-        fuente_captura=f"repo_file:{source_label}",
+        fuente_captura=fuente_captura,
     )
 
 
 def load_empresa_sample_file(path: Path) -> list[dict[str, Any]]:
     """Load either a single informacionBasicaEmpresa JSON or a buscarEmpresas datos.filas JSON."""
     target = Path(path)
-    payload = json.loads(target.read_text(encoding="utf-8"))
-    if isinstance(payload, Mapping):
-        datos = payload.get("datos")
-        if isinstance(datos, Mapping) and isinstance(datos.get("filas"), list):
-            try:
-                source_label = target.resolve().relative_to(Path.cwd().resolve()).as_posix()
-            except ValueError:
-                source_label = target.name
-            return extract_buscar_empresas_rows(
-                payload,
-                fuente_captura=f"repo_file:{source_label}",
+    try:
+        payload = json.loads(target.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON in empresa sample file {target.name}: {exc}") from exc
+    if not isinstance(payload, Mapping):
+        raise ValueError("Empresa sample JSON root must be an object")  # noqa: TRY004
+    if "finalizado" in payload:
+        finalizado = payload["finalizado"]
+        if not isinstance(finalizado, bool) or finalizado is False:
+            raise ValueError(
+                f"Empresa sample JSON indicates finalizado={finalizado!r}; refusing to load"
             )
-    return [load_empresa_detail_file(target)]
+    if "datos" not in payload:
+        raise ValueError("Empresa sample JSON missing 'datos' object")
+    datos = payload["datos"]
+    if not isinstance(datos, Mapping):
+        raise ValueError("Empresa sample JSON 'datos' must be an object")  # noqa: TRY004
+    est_id, fuente_captura = _empresa_source_meta(target)
+    if "filas" in datos:
+        if not isinstance(datos["filas"], list):
+            raise ValueError("Empresa sample JSON 'datos.filas' must be a list")
+        return extract_buscar_empresas_rows(
+            payload,
+            fuente_captura=fuente_captura,
+        )
+    return [
+        extract_empresa_detail_row(
+            payload,
+            establecimiento_id=est_id,
+            fuente_captura=fuente_captura,
+        )
+    ]
 
 
 def extract_embedded_analisis_sample(notebook_path: Path) -> list[dict[str, Any]]:
