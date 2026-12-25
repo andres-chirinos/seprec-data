@@ -32,14 +32,19 @@ PII_COLUMN_RE = re.compile(
 EMAIL_VALUE_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 # Generic Bolivian mobile numbers (8 digits starting with 6 or 7, optional +591/591
 # or parenthesized (+591)/(591) prefix, 3+5 or 4+4 country-code groupings, plus
-# explicit mobile/phone-labeled grouped forms like 'Cel. 7012 3456' or 'Cel: 7012-3456').
-# Negative lookbehinds exclude digits and digit-dot decimals (e.g. -17.78331234, =1.70123456)
-# while still catching dotted prose prefixes (e.g. Cel.70123456, S.R.L.70123456, Ref.+591 7012 3456).
+# explicit mobile/phone-labeled grouped forms like 'Celular: 7012-3456', 'Teléfono: 7012 3456',
+# 'Telf.: 7012–3456', 'Cel. 7012 3456'). Atomic groups prevent quadratic backtracking on
+# adversarial whitespace runs. Decimal lookbehind (?<!\d\.) is scoped to bare 591 and
+# unprefixed 8-digit numbers so -17.78331234, =1.70123456, and 1.591... pass while
+# 1.(+591) 7012 3456, Ref.+591 7012 3456, Ref.1.Cel. 7012 3456, and Cel.70123456 fail closed.
 BOLIVIAN_MOBILE_RE = re.compile(
-    r"(?<!\d)(?<!\d\.)(?:"
-    r"(?:\(\+?591\)|\+?591)[\s-]*(?:[67]\d{3}[\s-]?\d{4}|[67]\d{2}[\s-]\d{5})"
-    r"|[67]\d{7}"
-    r"|(?<![A-Za-zÀ-ÿ])(?:cel|tel|movil|móvil|whatsapp|wsp)\.?\s*[:#-]?\s*[67](?:\d{3}[\s-]\d{4}|\d{2}[\s-]\d{5})"
+    r"(?:"
+    r"(?:\(\+?591\)|(?<!\d)\+591|(?<!\d)(?<!\d\.)591)(?>[\s\-\u2013]*)"
+    r"(?:[67]\d{3}[\s\-\u2013]?\d{4}|[67]\d{2}[\s\-\u2013]\d{5})"
+    r"|(?<!\d)(?<!\d\.)[67]\d{7}"
+    r"|(?<![A-Za-zÀ-ÿ])(?:celular|tel[eé]fono|telf|cel|tel|m[oó]vil|whatsapp|wsp)"
+    r"(?:\.(?>\s*)(?:[:#-](?>\s*))?|(?>\s*)[:#-](?>\s*)|(?>\s+))"
+    r"[67](?:\d{3}[\s\-\u2013]\d{4}|\d{2}[\s\-\u2013]\d{5})"
     r")(?!\d)",
     re.IGNORECASE,
 )
@@ -479,8 +484,17 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
     cat_meta_lookup: dict[str, dict[str, Any]] = {}
     for row in cat_meta_rows:
         c = clean_str(row.get("categoria_codigo"))
+        raw_nombre = clean_str(row.get("categoria_nombre"))
+        nombre = (
+            friendly_category(c, raw_nombre)
+            if raw_nombre
+            else CATEGORY_LABELS.get(c, "")
+        )
+        prev = cat_meta_lookup.get(c)
+        if prev is not None and prev["nombre"]:
+            nombre = prev["nombre"]
         cat_meta_lookup[c] = {
-            "nombre": friendly_category(c, row.get("categoria_nombre", "")),
+            "nombre": nombre,
             "reportados": safe_int(row.get("subtipos_reportados"), 0),
             "capturados": safe_int(row.get("subtipos_capturados"), 0),
             "observadoTotal": safe_int(row.get("publicaciones_observadas_task34"), 0),
