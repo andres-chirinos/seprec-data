@@ -304,6 +304,24 @@ def load_empresa_detail_file(path: Path) -> dict[str, Any]:
     )
 
 
+def load_empresa_sample_file(path: Path) -> list[dict[str, Any]]:
+    """Load either a single informacionBasicaEmpresa JSON or a buscarEmpresas datos.filas JSON."""
+    target = Path(path)
+    payload = json.loads(target.read_text(encoding="utf-8"))
+    if isinstance(payload, Mapping):
+        datos = payload.get("datos")
+        if isinstance(datos, Mapping) and isinstance(datos.get("filas"), list):
+            try:
+                source_label = target.resolve().relative_to(Path.cwd().resolve()).as_posix()
+            except ValueError:
+                source_label = target.name
+            return extract_buscar_empresas_rows(
+                payload,
+                fuente_captura=f"repo_file:{source_label}",
+            )
+    return [load_empresa_detail_file(target)]
+
+
 def extract_embedded_analisis_sample(notebook_path: Path) -> list[dict[str, Any]]:
     """Safely extract verified embedded sample dict(s) from notebook/analisis_seprec.ipynb outputs."""
     nb_path = Path(notebook_path)

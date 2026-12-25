@@ -7,6 +7,7 @@ import math
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import click
 import yaml
@@ -15,9 +16,10 @@ from seprec_data.empresas import (
     EMPRESAS_RESUMEN_COLUMNS,
     extract_embedded_analisis_sample,
     fetch_buscar_empresas,
-    load_empresa_detail_file,
+    load_empresa_sample_file,
 )
 from seprec_data.gaceta import (
+    BASE_API,
     GACETA_ARANCELES_COLUMNS,
     GACETA_CATALOGOS_COLUMNS,
     GACETA_DETALLE_MANIFEST_COLUMNS,
@@ -68,6 +70,26 @@ def _validate_http_options(
         raise click.BadParameter("must be >= 0.", param_hint="--max-retries")
 
 
+def _normalize_base_url(raw_url: str) -> str:
+    cleaned = raw_url.strip()
+    if not cleaned or any(ord(ch) <= 32 or ord(ch) == 127 for ch in cleaned):
+        raise click.BadParameter("must be a valid http(s) URL without whitespace.", param_hint="--base-url")
+    parsed = urlparse(cleaned)
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.netloc
+        or parsed.query
+        or parsed.fragment
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        raise click.BadParameter(
+            "must be an http:// or https:// base URL without credentials, query, or fragment.",
+            param_hint="--base-url",
+        )
+    return cleaned.rstrip("/") + "/"
+
+
 def _update_checkpoint_extra(checkpoint_path: Path | None, extra: dict[str, Any]) -> None:
     if checkpoint_path is None:
         return
@@ -109,6 +131,13 @@ def main() -> None:
 @click.option("--jitter", default=0.0, show_default=True, type=float, help="Random extra delay (seconds).")
 @click.option("--timeout", default=20.0, show_default=True, type=float)
 @click.option("--max-retries", default=2, show_default=True, type=int)
+@click.option(
+    "--base-url",
+    default=BASE_API,
+    show_default=True,
+    envvar=["SEPREC_API_BASE_URL", "SEPREC_BASE_URL"],
+    help="Override upstream API base URL (http:// or https://).",
+)
 def gaceta_cmd(
     from_semester: str,
     to_semester: str,
@@ -121,6 +150,7 @@ def gaceta_cmd(
     jitter: float,
     timeout: float,
     max_retries: int,
+    base_url: str,
 ) -> None:
     """Extract Gaceta Electrónica de Comercio publications, catalogs, and optional fees."""
     if overlap_days < 0:
@@ -134,6 +164,7 @@ def gaceta_cmd(
     except ValueError as exc:
         raise click.BadParameter(str(exc), param_hint="--from-semester/--to-semester") from exc
     _validate_http_options(min_interval, jitter, timeout, max_retries)
+    normalized_base_url = _normalize_base_url(base_url)
 
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -204,10 +235,10 @@ def gaceta_cmd(
             max_retries=max_retries,
             checkpoint_path=checkpoint,
         ) as client:
-            catalog_rows, catalog_summary = fetch_catalogos(client)
+            catalog_rows, catalog_summary = fetch_catalogos(client, base_api=normalized_base_url)
             catalogs_fetched = True
             if include_aranceles:
-                aranceles_rows = fetch_aranceles(client)
+                aranceles_rows = fetch_aranceles(client, base_api=normalized_base_url)
                 aranceles_fetched = True
 
             for sem in semesters:
@@ -217,6 +248,7 @@ def gaceta_cmd(
                     catalog_rows,
                     limite=limit,
                     overlap_days=overlap_days,
+                    base_api=normalized_base_url,
                 )
                 collisions = detect_cross_category_collisions(
                     merged_pubs,
@@ -265,6 +297,13 @@ def gaceta_cmd(
 @click.option("--jitter", default=0.0, show_default=True, type=float, help="Random extra delay (seconds).")
 @click.option("--timeout", default=30.0, show_default=True, type=float)
 @click.option("--max-retries", default=2, show_default=True, type=int)
+@click.option(
+    "--base-url",
+    default=BASE_API,
+    show_default=True,
+    envvar=["SEPREC_API_BASE_URL", "SEPREC_BASE_URL"],
+    help="Override upstream API base URL (http:// or https://).",
+)
 def gaceta_detail_cmd(
     ids: str,
     pdf_dir: Path,
@@ -274,6 +313,7 @@ def gaceta_detail_cmd(
     jitter: float,
     timeout: float,
     max_retries: int,
+    base_url: str,
 ) -> None:
     """Fetch publication details on demand and emit Base64 PDF SHA-256 manifest."""
     raw_list = [item.strip(" ") for item in ids.split(",") if item.strip(" ") != ""]
@@ -284,6 +324,7 @@ def gaceta_detail_cmd(
     except ValueError as exc:
         raise click.BadParameter(str(exc), param_hint="--ids") from exc
     _validate_http_options(min_interval, jitter, timeout, max_retries)
+    normalized_base_url = _normalize_base_url(base_url)
 
     manifest_csv = out_dir / "gaceta_detalle_manifest.csv"
     manifest_pq = out_dir / "gaceta_detalle_manifest.parquet"
@@ -309,7 +350,7 @@ def gaceta_detail_cmd(
             checkpoint_path=checkpoint,
         ) as client:
             for pub_id in id_list:
-                fetched.append(fetch_detalle(client, pub_id, pdf_dir))
+                fetched.append(fetch_detalle(client, pub_id, pdf_dir, base_api=normalized_base_url))
     except ChallengeBlockedError as exc:
         if fetched:
             _flush_manifest()
@@ -360,6 +401,13 @@ def gaceta_detail_cmd(
 @click.option("--jitter", default=0.0, show_default=True, type=float, help="Random extra delay (seconds).")
 @click.option("--timeout", default=20.0, show_default=True, type=float)
 @click.option("--max-retries", default=2, show_default=True, type=int)
+@click.option(
+    "--base-url",
+    default=BASE_API,
+    show_default=True,
+    envvar=["SEPREC_API_BASE_URL", "SEPREC_BASE_URL"],
+    help="Override upstream API base URL (http:// or https://).",
+)
 def empresas_cmd(
     mode: str,
     input_json: Path,
@@ -373,6 +421,7 @@ def empresas_cmd(
     jitter: float,
     timeout: float,
     max_retries: int,
+    base_url: str,
 ) -> None:
     """Normalize SEPREC company records (sample files or live API) without raw contact PII."""
     out_csv = out_dir / "seprec_empresas_resumen.csv"
@@ -381,7 +430,7 @@ def empresas_cmd(
     if mode.lower() == "sample":
         rows: list[dict[str, Any]] = []
         if input_json.exists():
-            rows.append(load_empresa_detail_file(input_json))
+            rows.extend(load_empresa_sample_file(input_json))
         if notebook.exists():
             rows.extend(extract_embedded_analisis_sample(notebook))
         rows = upsert_records_by_id([], rows, sort_desc_numeric_id=True)
@@ -397,6 +446,7 @@ def empresas_cmd(
         if max_pages is not None and max_pages < 1:
             raise click.BadParameter(f"must be >= 1 (got {max_pages}).", param_hint="--max-pages")
         _validate_http_options(min_interval, jitter, timeout, max_retries)
+        normalized_base_url = _normalize_base_url(base_url)
 
         existing_rows = read_csv_rows(out_csv)
         merged_by_id: dict[str, dict[str, Any]] = {}
@@ -427,6 +477,7 @@ def empresas_cmd(
                     filtros=filter_list,
                     limite=limit,
                     max_pages_per_filter=max_pages,
+                    base_url=f"{normalized_base_url}empresas/buscarEmpresas",
                     on_batch=_record_partial,
                 )
         except ChallengeBlockedError as exc:
