@@ -338,11 +338,11 @@ jobs:
           fi
 
           set +e
-          grep -zqE '^:[0-7]{6} 120000 [0-9a-f]+ [0-9a-f]+ [ACMRT][0-9]*$' "$staged_raw"
+          grep -zqE '^:[0-7]{6} (120000|160000) [0-9a-f]+ [0-9a-f]+ [ACMRT][0-9]*$' "$staged_raw"
           sym_rc=$?
           set -e
           if [ "$sym_rc" -eq 0 ]; then
-            echo "::error::Refusing to commit staged symlink."
+            echo "::error::Refusing to commit staged symlink or gitlink."
             git reset || true
             exit 1
           elif [ "$sym_rc" -ne 1 ]; then
