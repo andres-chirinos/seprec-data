@@ -30,12 +30,18 @@ PII_COLUMN_RE = re.compile(
     re.IGNORECASE,
 )
 EMAIL_VALUE_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-# Generic Bolivian mobile numbers (8 digits starting with 6 or 7, optional +591 prefix,
-# including grouped +591/591 forms like '+591 7012 3456' or '591-7012-3456').
+# Generic Bolivian mobile numbers (8 digits starting with 6 or 7, optional +591/591
+# or parenthesized (+591)/(591) prefix, 3+5 or 4+4 country-code groupings, plus
+# explicit mobile/phone-labeled grouped forms like 'Cel. 7012 3456' or 'Cel: 7012-3456').
 # Negative lookbehinds exclude digits and digit-dot decimals (e.g. -17.78331234, =1.70123456)
-# while still catching dotted prose prefixes (e.g. Cel.70123456, S.R.L.70123456).
+# while still catching dotted prose prefixes (e.g. Cel.70123456, S.R.L.70123456, Ref.+591 7012 3456).
 BOLIVIAN_MOBILE_RE = re.compile(
-    r"(?<!\d)(?<!\d\.)(?:\+?591[\s-]+[67]\d{3}[\s-]?\d{4}|(?:\+?591[\s-]?)?[67]\d{7})(?!\d)"
+    r"(?<!\d)(?<!\d\.)(?:"
+    r"(?:\(\+?591\)|\+?591)[\s-]*(?:[67]\d{3}[\s-]?\d{4}|[67]\d{2}[\s-]\d{5})"
+    r"|[67]\d{7}"
+    r"|(?<![A-Za-zÀ-ÿ])(?:cel|tel|movil|móvil|whatsapp|wsp)\.?\s*[:#-]?\s*[67](?:\d{3}[\s-]\d{4}|\d{2}[\s-]\d{5})"
+    r")(?!\d)",
+    re.IGNORECASE,
 )
 PII_VALUE_RES = [EMAIL_VALUE_RE, BOLIVIAN_MOBILE_RE]
 
@@ -743,6 +749,12 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
                 cat_code_labels[cc] == placeholder and p["categoria"] != placeholder
             ):
                 cat_code_labels[cc] = p["categoria"]
+
+    # Prefer classification metadata names when present so resumen.json.porCategoria,
+    # publicaciones.json, and publicaciones.csv agree on every category code.
+    for cc, meta in cat_meta_lookup.items():
+        if cc and meta.get("nombre"):
+            cat_code_labels[cc] = meta["nombre"]
 
     # Propagate finalized category labels back to individual publication records so
     # resumen.json.porCategoria, publicaciones.json, and publicaciones.csv agree.
