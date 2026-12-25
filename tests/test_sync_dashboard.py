@@ -237,3 +237,80 @@ def test_sync_clusters_coordinates_and_preserves_upstream_readonly(tmp_path: Pat
 
     emp_csv_lines = (out_dir / "empresas.csv").read_text(encoding="utf-8").splitlines()
     assert emp_csv_lines[0].endswith(",Latitud,Longitud")
+
+
+def test_sync_stratified_sampling_preserves_all_9_departments_and_estado_labels(tmp_path: Path) -> None:
+    mod = _load_sync_module()
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    out_dir = tmp_path / "out"
+
+    def write_csv(name: str, headers: list[str], rows: list[list[str]]) -> None:
+        with (data_dir / name).open("w", encoding="utf-8", newline="\n") as fh:
+            writer = csv.writer(fh, lineterminator="\n")
+            writer.writerow(headers)
+            writer.writerows(rows)
+
+    write_csv(
+        "gaceta_publicaciones.csv",
+        ["id", "codigo", "titulo", "resumen", "fecha_publicacion", "fecha_publicacion_formato", "semestre", "categoria_codigo", "categoria_nombre", "tipo_publicacion_codigo", "tipo_publicacion_nombre", "matricula", "matricula_anterior", "razon_social"],
+        [],
+    )
+    write_csv("gaceta_catalogos.csv", ["categoria_codigo", "categoria_nombre", "codigo_parametrica", "nombre_parametrica"], [])
+    write_csv("gaceta_aranceles.csv", ["categoria_nombre", "tipo_publicacion_nombre", "monto_bs", "moneda"], [["INSTRUMENTOS", "Aumento de Capital Social", "192.00", "BOB"]])
+    write_csv("gaceta_detalle_manifest.csv", ["id", "codigo", "codigo_anterior", "titulo", "resumen", "fecha_publicacion", "fecha_publicacion_formato", "matricula", "matricula_anterior", "razon_social", "tiene_pdf", "bytes_pdf", "base64_length", "texto_completo"], [])
+
+    emp_rows: list[list[str]] = []
+    # Dominate first 2,600 rows with La Paz ("02") then add 1 row in each of the other 8 departments
+    dept_names = {
+        "01": "CHUQUISACA", "02": "LA PAZ", "03": "COCHABAMBA",
+        "04": "ORURO", "05": "POTOSI", "06": "TARIJA",
+        "07": "SANTA CRUZ", "08": "BENI", "09": "PANDO",
+    }
+    for i in range(2600):
+        estado = "CANCELADO" if i == 0 else ("CREADO" if i == 1 else "ACTIVO")
+        emp_rows.append([str(i + 1), estado, "", "", "", f"EMP LP {i}", "MATRICULA RENOVADA", "SOCIEDAD ANONIMA", "12", "2025", "Comercio", "02", "LA PAZ", "", "La Paz", "-16.50000", "-68.15000"])
+    for idx, code in enumerate(["01", "03", "04", "05", "06", "07", "08", "09"], start=1):
+        emp_rows.append([str(3000 + idx), "ACTIVO", "", "", "", f"EMP {code}", "MATRICULA RENOVADA", "SOCIEDAD ANONIMA", "12", "2025", "Comercio", code, dept_names[code], "", dept_names[code], "-17.00000", "-65.00000"])
+
+    write_csv(
+        "seprec_empresas_resumen.csv",
+        ["id", "estado", "nit", "matricula", "matricula_anterior", "razon_social", "nombre_estado_actualizacion", "nombre_tipo_unidad_economica", "mes_cierre_gestion", "ultimo_anio_actualizacion", "objeto_social", "ine_dpa_codigo", "nombre_direccion_departamento", "provincia_nombre", "municipio_nombre", "latitud", "longitud"],
+        emp_rows,
+    )
+    (data_dir / "reconciliation_report.json").write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-12-25T22:35:49Z",
+                "status": "blocked_by_cloudflare",
+                "verified_task34_baseline": {
+                    "categoria_3_total_pubs": 9402,
+                    "categoria_4_total_pubs": 453,
+                    "categoria_3_catalog_items_reported": 1,
+                    "categoria_4_catalog_items_reported": 1,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    counts = mod.sync(data_dir, REPO_ROOT / "knowledge", out_dir)
+    assert counts["coordenadas"] == 2608
+
+    coords = json.loads((out_dir / "coordenadas.json").read_text(encoding="utf-8"))
+    assert len(coords["puntos"]) == mod.MAX_PUBLIC_COORD_POINTS
+    sampled_depts = {p["codigoIne"] for p in coords["puntos"]}
+    assert sampled_depts == set(dept_names)
+
+    empresas = json.loads((out_dir / "empresas.json").read_text(encoding="utf-8"))
+    by_id = {e["id"]: e for e in empresas}
+    assert by_id["1"]["estado"] == "Cancelada"
+    assert by_id["2"]["estado"] == "Creada"
+
+    aranceles = json.loads((out_dir / "aranceles.json").read_text(encoding="utf-8"))
+    assert aranceles[0]["categoria"] == "Instrumentos"
+
+    resumen = json.loads((out_dir / "resumen.json").read_text(encoding="utf-8"))
+    assert resumen["referenciaPortal"]["memorias"] == 9402
+    assert resumen["referenciaPortal"]["balances"] == 453
+

@@ -127,7 +127,7 @@ const kpiItems = [
   <section class="card" aria-labelledby="consulta-pub-titulo">
     <div class="card-head">
       <h2 id="consulta-pub-titulo">Consulta</h2>
-      <span class="card-meta">Las categorías Memorias y Balances no presentan subtipos en este corte</span>
+      <span class="card-meta">Cuatro categorías oficiales con subtipos verificados en catálogo</span>
     </div>
 
     <div class="tabs" id="pub-tabs">
@@ -178,7 +178,7 @@ const kpiItems = [
                   </tr>
                 </thead>
                 <tbody id="pub-tbody">
-                  {publicaciones.map((pub) => (
+                  {publicaciones.slice(0, 50).map((pub) => (
                     <tr
                       data-id={pub.id}
                       data-semestre={pub.semestre}
@@ -235,7 +235,7 @@ const kpiItems = [
       </div>
       <div tabindex="0" role="region" aria-labelledby="cat-table-caption" class="table-wrapper table-auto-height">
         <table class="editorial-table compact-table">
-          <caption id="cat-table-caption">Subtipos oficiales capturados en Instrumentos y Convocatorias y avisos</caption>
+          <caption id="cat-table-caption">Subtipos oficiales capturados en las cuatro categorías de la gaceta</caption>
           <thead>
             <tr>
               <th scope="col">Subtipo</th>
@@ -255,7 +255,7 @@ const kpiItems = [
         </table>
       </div>
       <p class="card-note">
-        El portal oficial reporta {fmtNum(resumen.referenciaPortal.subtiposInstrumentos)} subtipos para Instrumentos y {fmtNum(resumen.referenciaPortal.subtiposConvocatorias)} para Convocatorias y avisos; aquí se incluyen únicamente los verificados hasta la fecha.
+        El portal oficial reporta {fmtNum(resumen.referenciaPortal.subtiposInstrumentos)} subtipos para Instrumentos, {fmtNum(resumen.referenciaPortal.subtiposConvocatorias)} para Convocatorias y avisos, {fmtNum(resumen.referenciaPortal.subtiposMemorias ?? 1)} para Memorias y {fmtNum(resumen.referenciaPortal.subtiposBalances ?? 1)} para Balances; aquí se incluyen los {fmtNum(catalogos.length)} verificados hasta la fecha.
       </p>
     </section>
 

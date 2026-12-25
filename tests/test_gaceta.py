@@ -307,10 +307,12 @@ def test_materialized_reconciliation_report_honesty() -> None:
     if not report_path.exists():
         pytest.skip("data/processed/reconciliation_report.json not generated yet")
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    assert report["verified_task34_baseline"]["total_all_publications"] == 233054
+    assert report["verified_task34_baseline"]["total_all_publications"] == 233061
     assert report["pii_exclusion_check"]["raw_contactos_excluded"] is True
-    assert report["materialized_counts"]["gaceta_publicaciones_rows"] == 2
-    assert report["materialized_counts"]["gaceta_catalogos_rows"] == 6
+    assert report["materialized_counts"]["gaceta_publicaciones_rows"] == 11
+    assert report["materialized_counts"]["gaceta_catalogos_rows"] == 8
+    assert report["materialized_counts"]["gaceta_aranceles_rows"] == 2
+    assert report["materialized_counts"]["seprec_empresas_resumen_rows"] == 19375
 
 
 def test_strict_id_semester_and_calendar_date_validation() -> None:
@@ -609,3 +611,94 @@ def test_fetch_detalle_prechecks_base64_size_and_uses_safe_id(tmp_path: Path, mo
         assert (pdf_dir / "901.pdf").exists()
 
 
+def test_gaceta_post_endpoints_accept_http_201_and_flush_on_batch_before_challenge() -> None:
+    from seprec_data.gaceta import _paginate_publicaciones, fetch_catalogos
+    from seprec_data.http_client import ChallengeBlockedError
+
+    def cat_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            201,
+            json={
+                "finalizado": True,
+                "datos": [
+                    {
+                        "idParametrica": 1028,
+                        "nombreParametrica": "Memoria Anual",
+                        "codigoParametrica": "3000",
+                        "idParametricaCategoria": 1003,
+                        "nombreParametricaCategoria": "MEMORIAS",
+                        "codigoParametricaCategoria": "3",
+                    }
+                ],
+            },
+        )
+
+    with _client(cat_handler) as client:
+        rows, summary = fetch_catalogos(client, categories=("3",))
+    assert len(rows) == 1
+    assert rows[0]["codigo_parametrica"] == "3000"
+    assert summary["3"]["http_status"] == 201
+    assert summary["3"]["status"] == "ok"
+
+    call_idx = 0
+
+    def pub_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_idx
+        call_idx += 1
+        if call_idx == 1:
+            return httpx.Response(
+                201,
+                json={
+                    "finalizado": True,
+                    "datos": {
+                        "total": 1,
+                        "filas": [
+                            {
+                                "id": "233230",
+                                "codigo": "128267/2026",
+                                "titulo": "PUBLICACIÓN DE LA MEMORIA ANUAL",
+                                "resumen": "Memoria anual",
+                                "fechaPublicacion": "2026-12-25T14:12:02.000Z",
+                                "fechaPublicacionFormato": "2026/12/25",
+                                "empresa": {"matricula": "370289028", "razonSocial": "AGRO PIRAJU S.A."},
+                            }
+                        ],
+                    },
+                },
+            )
+        return httpx.Response(
+            403,
+            text="challenge",
+            headers={"cf-mitigated": "challenge", "server": "cloudflare"},
+        )
+
+    flushed: list[dict] = []
+    with _client(pub_handler) as client, pytest.raises(ChallengeBlockedError):
+        fetch_publicaciones_semester(
+            client,
+            "2026-H2",
+            catalog_rows=[{"categoria_codigo": "3", "codigo_parametrica": "3000", "nombre_parametrica": "Memoria Anual"}],
+            categories=("3",),
+            limite=10,
+            on_batch=flushed.extend,
+        )
+    assert len(flushed) == 1
+    assert flushed[0]["id"] == "233230"
+
+    with _client(
+        lambda _req: httpx.Response(
+            201,
+            json={"finalizado": True, "datos": {"total": 1, "filas": [{"id": "1"}]}},
+        )
+    ) as client:
+        page_rows, total = _paginate_publicaciones(
+            client,
+            "https://servicios.seprec.gob.bo/api/publicaciones",
+            fecha_inicial="2026-07-01",
+            fecha_final="2026-12-31",
+            categoria="3",
+            tipo_publicacion="3000",
+            limite=10,
+        )
+    assert total == 1
+    assert [r["id"] for r in page_rows] == ["1"]

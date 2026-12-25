@@ -16,8 +16,10 @@ const resumen = loadSyncedJson<ResumenData>('resumen.json');
 const territorio = loadSyncedJson<TerritorioItem[]>('territorio.json');
 const coordenadas = loadSyncedJson<CoordenadasData>('coordenadas.json');
 
+const MAX_COORD_ROWS = 20;
 const inicial = territorio.find((d) => d.empresas > 0) || territorio[0] || null;
 const focoInicial = coordenadas.celdas[0] || null;
+const initialCeldas = coordenadas.celdas.slice(0, MAX_COORD_ROWS);
 const sinRegistros = territorio.filter((d) => d.empresas === 0).length;
 const numerosEs: Record<number, string> = {
   2: 'dos',
@@ -274,7 +276,7 @@ const kpiItems = [
                 </tr>
               </thead>
               <tbody id="coord-table-body">
-                {coordenadas.celdas.map((c, idx) => (
+                {initialCeldas.map((c, idx) => (
                   <tr
                     class={`coord-focus-row${idx === 0 ? ' is-selected' : ''}`}
                     data-cell-id={c.id}
@@ -543,14 +545,59 @@ const kpiItems = [
         const celdas = data.celdas || [];
         const puntos = data.puntos || [];
         const cellById = new Map(celdas.map((c) => [c.id, c]));
+        const coordTbody = document.getElementById('coord-table-body');
+        const MAX_COORD_ROWS = 20;
 
         let mode: CoordMapMode = 'concentracion';
         let filterDept = coordDeptSelect?.value || '';
         let selectedCellId = celdas[0]?.id;
 
+        const renderCoordRows = (visibleCeldas: CoordCellDatum[]) => {
+          if (!coordTbody) return;
+          const frag = document.createDocumentFragment();
+          for (const c of visibleCeldas.slice(0, MAX_COORD_ROWS)) {
+            const tr = document.createElement('tr');
+            tr.className = `coord-focus-row${c.id === selectedCellId ? ' is-selected' : ''}`;
+            tr.dataset.cellId = c.id;
+            tr.dataset.deptCode = c.codigoIne;
+
+            const th = document.createElement('th');
+            th.scope = 'row';
+            th.dataset.value = c.ubicacion;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'coord-focus-btn';
+            btn.dataset.selectCell = c.id;
+            btn.textContent = c.ubicacion;
+            th.appendChild(btn);
+            tr.appendChild(th);
+
+            const tdPos = document.createElement('td');
+            tdPos.dataset.label = 'Coordenadas';
+            tdPos.dataset.value = `${c.latitud},${c.longitud}`;
+            tdPos.textContent = fmtCoordClient(c.latitud, c.longitud);
+            tr.appendChild(tdPos);
+
+            const tdEmp = document.createElement('td');
+            tdEmp.dataset.label = 'Empresas';
+            tdEmp.className = 'cell-num';
+            tdEmp.dataset.value = String(c.empresas);
+            const badge = document.createElement('span');
+            badge.className = 'badge badge-navy';
+            badge.textContent = formatNumberEs(c.empresas);
+            tdEmp.appendChild(badge);
+            tr.appendChild(tdEmp);
+
+            frag.appendChild(tr);
+          }
+          coordTbody.replaceChildren(frag);
+        };
+
         const updateCoordView = () => {
           const visibleCeldas = celdas.filter((c) => !filterDept || c.codigoIne === filterDept);
-          const visiblePuntos = puntos.filter((p) => !filterDept || p.codigoIne === filterDept);
+          const totalEmpresasFocos = !filterDept
+            ? data.totalGeorreferenciadas
+            : visibleCeldas.reduce((acc, c) => acc + c.empresas, 0);
 
           if (!visibleCeldas.some((c) => c.id === selectedCellId)) {
             selectedCellId = visibleCeldas[0]?.id;
@@ -570,11 +617,7 @@ const kpiItems = [
             },
           });
 
-          document.querySelectorAll<HTMLTableRowElement>('#coord-table-body tr').forEach((row) => {
-            const matchDept = !filterDept || row.dataset.deptCode === filterDept;
-            row.hidden = !matchDept;
-            row.classList.toggle('is-selected', row.dataset.cellId === selectedCellId && matchDept);
-          });
+          renderCoordRows(visibleCeldas);
 
           if (visibleCeldas.length > 0 && selectedCellId) {
             const chosen = cellById.get(selectedCellId);
@@ -598,8 +641,8 @@ const kpiItems = [
 
           if (coordStatus) {
             coordStatus.textContent =
-              visiblePuntos.length > 0
-                ? `Mostrando ${formatNumberEs(visibleCeldas.length)} ${visibleCeldas.length === 1 ? 'foco' : 'focos'} con ${formatNumberEs(visiblePuntos.length)} ${visiblePuntos.length === 1 ? 'empresa georreferenciada' : 'empresas georreferenciadas'}.`
+              totalEmpresasFocos > 0
+                ? `Mostrando ${formatNumberEs(visibleCeldas.length)} ${visibleCeldas.length === 1 ? 'foco' : 'focos'} con ${formatNumberEs(totalEmpresasFocos)} ${totalEmpresasFocos === 1 ? 'empresa georreferenciada' : 'empresas georreferenciadas'}.`
                 : 'Sin empresas con coordenadas válidas para el filtro seleccionado.';
           }
         };
@@ -621,16 +664,16 @@ const kpiItems = [
           ev.preventDefault();
         });
 
-        document.querySelectorAll<HTMLTableRowElement>('#coord-table-body tr').forEach((row) => {
-          row.addEventListener('click', () => {
-            const id = row.dataset.cellId;
-            if (!id) return;
-            const cell = cellById.get(id);
-            if (!cell) return;
-            selectedCellId = cell.id;
-            showFocusCell(cell, data.coberturaPorcentaje);
-            updateCoordView();
-          });
+        coordTbody?.addEventListener('click', (ev) => {
+          const target = ev.target as Element | null;
+          const row = target?.closest<HTMLTableRowElement>('tr');
+          const id = row?.dataset.cellId;
+          if (!id) return;
+          const cell = cellById.get(id);
+          if (!cell) return;
+          selectedCellId = cell.id;
+          showFocusCell(cell, data.coberturaPorcentaje);
+          updateCoordView();
         });
 
         updateCoordView();

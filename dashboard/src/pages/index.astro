@@ -85,7 +85,7 @@ const kpiItems = [
         <p class="card-note">Cargando gráfico por categoría…</p>
       </div>
       <p class="card-note">
-        Conteos generales reportados por el portal para Instrumentos ({fmtNum(resumen.referenciaPortal.instrumentos)}) y Convocatorias y avisos ({fmtNum(resumen.referenciaPortal.convocatorias)}).
+        Conteos generales reportados por el portal para Instrumentos ({fmtNum(resumen.referenciaPortal.instrumentos)}), Convocatorias y avisos ({fmtNum(resumen.referenciaPortal.convocatorias)}), Memorias ({fmtNum(resumen.referenciaPortal.memorias ?? 0)}) y Balances ({fmtNum(resumen.referenciaPortal.balances ?? 0)}).
       </p>
     </section>
   </div>
@@ -133,7 +133,7 @@ const kpiItems = [
             </tr>
           </thead>
           <tbody>
-            {publicaciones.map((pub) => (
+            {publicaciones.slice(0, 6).map((pub) => (
               <tr>
                 <th scope="row">
                   {pub.razonSocial}
@@ -145,7 +145,7 @@ const kpiItems = [
                 <td data-label="Periodo" class="cell-code">{pub.fecha}</td>
               </tr>
             ))}
-            {empresas.map((emp) => (
+            {empresas.slice(0, 6).map((emp) => (
               <tr>
                 <th scope="row">
                   {emp.razonSocial}
@@ -195,7 +195,7 @@ const kpiItems = [
           .map((c) => ({
             label: c.categoria,
             value: c.universoObservado,
-            color: c.codigo === '1' ? PALETTE.navy : PALETTE.ochre,
+            color: c.codigo === '1' ? PALETTE.navy : c.codigo === '2' ? PALETTE.ochre : PALETTE.terracotta,
           }));
         renderHorizontalBars(catEl, refRows, {
           ariaLabel: 'Publicaciones históricas reportadas por categoría',
@@ -210,7 +210,7 @@ const kpiItems = [
           data.porEstadoEmpresa.map((d) => ({
             label: d.estado,
             value: d.cantidad,
-            color: d.estado === 'Activa' ? PALETTE.navy : PALETTE.terracotta,
+            color: d.estado === 'Activa' ? PALETTE.navy : d.estado === 'Pendiente' ? PALETTE.ochre : PALETTE.terracotta,
           })),
           { ariaLabel: 'Empresas de la muestra según estado', height: 190 },
         );

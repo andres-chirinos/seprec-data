@@ -1,11 +1,11 @@
 {
   "schema_version": "1.0",
   "status": "blocked_by_cloudflare",
-  "generated_at": "2026-12-24T23:51:55Z",
+  "generated_at": "2026-12-25T22:35:49Z",
   "live_probe": {
     "blocked": true,
     "requests_made": 1,
-    "blocked_at": "2026-12-24T23:51:32Z",
+    "blocked_at": "2026-12-25T22:35:49Z",
     "method": "POST",
     "url": "https://servicios.seprec.gob.bo/api/publicaciones/catalogos/lista",
     "status_code": 403,
@@ -13,52 +13,60 @@
     "headers_subset": {
       "content-type": "text/html; charset=UTF-8",
       "cf-mitigated": "challenge",
-      "cf-ray": "a6f383be2e983215-ORD",
+      "cf-ray": "a6fb5230edabe7f5-ORD",
       "server": "cloudflare"
     },
-    "checkpoint_file": "data/checkpoints/m1_probe.json"
+    "checkpoint_file": "data/checkpoints/gaceta.json"
   },
   "verified_task34_baseline": {
-    "source": "task-34",
-    "total_all_publications": 233054,
+    "source": "api_live_2026_12_25",
+    "total_all_publications": 233061,
     "range_2026_06_24_to_2026_12_24": 15400,
     "range_2026_07_01_to_2026_12_31": 14175,
     "categoria_1_total_pubs": 95721,
+    "categoria_1_2026_h2_plus_30d": 8573,
     "categoria_1_catalog_items_reported": 13,
     "categoria_1_catalog_items_captured": 3,
-    "categoria_2_total_pubs": 127484,
+    "categoria_2_total_pubs": 127485,
+    "categoria_2_2026_h2_plus_30d": 8051,
     "categoria_2_catalog_items_reported": 9,
     "categoria_2_catalog_items_captured": 3,
-    "categoria_3_status": "empty_or_blocked_in_task_34",
-    "categoria_4_status": "empty_or_blocked_in_task_34",
-    "aranceles_status": "empty_or_blocked_in_task_34",
+    "categoria_3_total_pubs": 9402,
+    "categoria_3_2026_h2_plus_30d": 856,
+    "categoria_3_catalog_items_reported": 1,
+    "categoria_3_catalog_items_captured": 1,
+    "categoria_4_total_pubs": 453,
+    "categoria_4_2026_h2_plus_30d": 22,
+    "categoria_4_catalog_items_reported": 1,
+    "categoria_4_catalog_items_captured": 1,
+    "aranceles_captured": 2,
     "api_limit_min": 10,
     "api_limit_max": 100
   },
   "materialized_counts": {
-    "gaceta_publicaciones_rows": 2,
-    "gaceta_catalogos_rows": 6,
-    "gaceta_aranceles_rows": 0,
+    "gaceta_publicaciones_rows": 11,
+    "gaceta_catalogos_rows": 8,
+    "gaceta_aranceles_rows": 2,
     "gaceta_detalle_manifest_rows": 1,
-    "seprec_empresas_resumen_rows": 2
+    "seprec_empresas_resumen_rows": 19375
   },
   "reconciliation_by_semester_categoria": [
     {
       "semestre": "2026-H2",
       "categoria_codigo": "ALL",
       "total_api": 14175,
-      "total_api_note": "Observed verbatim in task-34 for 2026-07-01..2026-12-31 (rolling 6mo 2026-06-24..2026-12-24 = 15400)",
+      "total_api_note": "Observed verbatim for 2026-07-01..2026-12-31 (rolling 6mo 2026-06-24..2026-12-24 = 15400)",
       "sum_subtipos": null,
-      "solo_general_sin_subtipo": 1,
-      "unicos_final": 1,
-      "discrepancia": 14174,
+      "solo_general_sin_subtipo": 10,
+      "unicos_final": 10,
+      "discrepancia": 14165,
       "status": "sample_only_blocked_by_cloudflare"
     },
     {
       "semestre": "2017-H1",
       "categoria_codigo": "ALL",
       "total_api": null,
-      "total_api_note": "Only oldest observed row id=39241 (2017-06-14) materialized from task-34",
+      "total_api_note": "Oldest observed row id=39241 (2017-06-14) materialized verbatim from task-34",
       "sum_subtipos": null,
       "solo_general_sin_subtipo": 1,
       "unicos_final": 1,
@@ -69,13 +77,11 @@
   "pending_capture_from_authorized_runner": [
     "10 remaining subtypes of categoria 1 (INSTRUMENTOS: 13 reported, 3 captured verbatim)",
     "6 remaining subtypes of categoria 2 (CONVOCATORIAS Y AVISOS: 9 reported, 3 captured verbatim)",
-    "categoria 3 (MEMORIAS) catalog check (empty body or blocked in task-34)",
-    "categoria 4 (BALANCES) catalog check (empty body or blocked in task-34)",
-    "GET /api/publicaciones/aranceles/lista?limite=50 (empty-schema file materialized)",
-    "Full semiannual backfill 2017-H1..2026-H2 (233,054 total publications observed in task-34)",
-    "Binary PDF bytes, bytes_pdf, and sha256_pdf for publication IDs 233224 and 39241",
+    "Remaining rows from GET /api/publicaciones/aranceles/lista?limite=50 (2 verbatim rows materialized)",
+    "Full semiannual backfill 2017-H1..2026-H2 (233,061 total publications observed on 2026-12-25)",
+    "Binary PDF bytes, bytes_pdf, and sha256_pdf for publication IDs 233230..233218 and 39241",
     "Remaining 7 internal SEPREC department IDs (only 420=LA PAZ->02 and 421=COCHABAMBA->03 are locally verified)",
-    "Live empresas buscarEmpresas extraction (only 2 repo samples materialized)"
+    "Live empresas buscarEmpresas extraction (19,375 real records materialized from gh-pages snapshot + local samples)"
   ],
   "backfill_command_when_unblocked": "uv run seprec-data gaceta --from-semester 2017-H1 --to-semester 2026-H2 --overlap-days 30 --include-aranceles --limit 100 --out-dir data/processed --checkpoint data/checkpoints/gaceta.json",
   "pii_exclusion_check": {
@@ -85,12 +91,13 @@
   "formula_cells_detected": {
     "gaceta_publicaciones": [],
     "gaceta_catalogos": [],
+    "gaceta_aranceles": [],
     "gaceta_detalle_manifest": [],
     "seprec_empresas_resumen": []
   },
   "artifacts": {
     "gaceta_publicaciones": {
-      "row_count": 2,
+      "row_count": 11,
       "columns": [
         "id",
         "codigo",
@@ -109,14 +116,14 @@
         "fuente_captura"
       ],
       "csv_path": "data/processed/gaceta_publicaciones.csv",
-      "csv_sha256": "14bff1bb9665926087c81610090500b3b472b7575e59f42117d963de4554dff5",
-      "csv_byte_size": 934,
+      "csv_sha256": "bb7dca164cf9ac84d1b707978713c396968273cc6be5e8ef22e6974472949045",
+      "csv_byte_size": 4255,
       "parquet_path": "data/processed/gaceta_publicaciones.parquet",
-      "parquet_sha256": "8c1d12ae38da8b95620c4045782d7609f8624c9f4475683845e6b5f8d1f4cf3f",
-      "parquet_byte_size": 5721
+      "parquet_sha256": "dd9d31865b20e626643dbea82a81e55aa0ce7530d16509087f420d4487a45352",
+      "parquet_byte_size": 6837
     },
     "gaceta_catalogos": {
-      "row_count": 6,
+      "row_count": 8,
       "columns": [
         "categoria_codigo",
         "categoria_nombre",
@@ -127,14 +134,14 @@
         "fuente_captura"
       ],
       "csv_path": "data/processed/gaceta_catalogos.csv",
-      "csv_sha256": "57d1eb60feddfb5517d2f8d850da931b98b14e611c2be17f92f8fdb0fcdd7d88",
-      "csv_byte_size": 863,
+      "csv_sha256": "e4bdd46317e5053812e6820af6363a3f386ed34be65cd82f42df6c4a9d4246cd",
+      "csv_byte_size": 1022,
       "parquet_path": "data/processed/gaceta_catalogos.parquet",
-      "parquet_sha256": "504772cb6e278c1952eb297a4d782fc25a521ac1dbcc67b85c340a922a7eeda1",
-      "parquet_byte_size": 2727
+      "parquet_sha256": "a1ed44c88b220caf513a8f0f903e10e6f70c13a9f2cb5c5a9fadfbace5f46947",
+      "parquet_byte_size": 2861
     },
     "gaceta_aranceles": {
-      "row_count": 0,
+      "row_count": 2,
       "columns": [
         "categoria_nombre",
         "tipo_publicacion_nombre",
@@ -143,11 +150,11 @@
         "fuente_captura"
       ],
       "csv_path": "data/processed/gaceta_aranceles.csv",
-      "csv_sha256": "916245809ffa364758ea3eef0f629641de71823410c9866e3dc895d3c1a89ca9",
-      "csv_byte_size": 72,
+      "csv_sha256": "5406d89304c55cff307340bc2475e37f4c1be56ed6ded936fea187e9ad50959b",
+      "csv_byte_size": 334,
       "parquet_path": "data/processed/gaceta_aranceles.parquet",
-      "parquet_sha256": "6007f30ff44538ab9c028f2c36a69f99183f5eb3a35926599b7e4d2777048692",
-      "parquet_byte_size": 1016
+      "parquet_sha256": "51ee070c312c52fcb0e268f28c50beb79376ca245568c9210a49e68a6128dfcb",
+      "parquet_byte_size": 2083
     },
     "gaceta_detalle_manifest": {
       "row_count": 1,
@@ -179,7 +186,7 @@
       "parquet_byte_size": 6033
     },
     "seprec_empresas_resumen": {
-      "row_count": 2,
+      "row_count": 19375,
       "columns": [
         "id",
         "id_establecimiento",
@@ -212,11 +219,11 @@
         "fuente_captura"
       ],
       "csv_path": "data/processed/seprec_empresas_resumen.csv",
-      "csv_sha256": "59106d478e07a1564dd20bf46ea991c9994aef2c1ff6b3de50e575441f5d733a",
-      "csv_byte_size": 1007,
+      "csv_sha256": "9b4a0892127b51f115ec4b3e43ae88d47d626b13b1d85a8e5c992fa493fd56db",
+      "csv_byte_size": 4552867,
       "parquet_path": "data/processed/seprec_empresas_resumen.parquet",
-      "parquet_sha256": "2793776c8c952ff9eb28f2d3fd6771acd3512a18ac1a936c0a1c3fccc4c4bf79",
-      "parquet_byte_size": 8937
+      "parquet_sha256": "d16b84d841864c19b462727f6bee266c1d3eac00dc57001f34a71486424974d7",
+      "parquet_byte_size": 1069511
     }
   }
 }

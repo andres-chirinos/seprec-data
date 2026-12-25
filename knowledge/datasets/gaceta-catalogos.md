@@ -32,13 +32,13 @@ x-odkn:
       format: json
   distributions:
     - ref: "https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/gaceta_catalogos.csv"
-      sha256: "57d1eb60feddfb5517d2f8d850da931b98b14e611c2be17f92f8fdb0fcdd7d88"
-      byte_size: 863
+      sha256: "e4bdd46317e5053812e6820af6363a3f386ed34be65cd82f42df6c4a9d4246cd"
+      byte_size: 1022
       media_type: text/csv
       format: csv
     - ref: "https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/gaceta_catalogos.parquet"
-      sha256: "504772cb6e278c1952eb297a4d782fc25a521ac1dbcc67b85c340a922a7eeda1"
-      byte_size: 2727
+      sha256: "a1ed44c88b220caf513a8f0f903e10e6f70c13a9f2cb5c5a9fadfbace5f46947"
+      byte_size: 2861
       media_type: application/vnd.apache.parquet
       format: parquet
   lineage:
@@ -53,7 +53,7 @@ x-odkn:
 
 Tabla de referencia derivada de `POST /publicaciones/catalogos/lista`[^api-gaceta]. El esquema físico reside en [`gaceta_catalogos.schema.json`](gaceta_catalogos.schema.json) y [`datapackage.yaml`](datapackage.yaml).
 
-Contiene únicamente los 6 subtipos literalmente observados en `task-34` (3 de 13 de la categoría `1` `INSTRUMENTOS` y 3 de 9 de la categoría `2` `CONVOCATORIAS Y AVISOS`). No incluye datos personales (`has_personal_data: false`). Los subtipos faltantes y la verificación de `3` y `4` constan como pendientes en `reconciliation_report.json`[^reporte-reconciliacion].
+Contiene los 8 subtipos literalmente observados (`3` de `13` de `1` `INSTRUMENTOS`, `3` de `9` de `2` `CONVOCATORIAS Y AVISOS`, `1` de `1` de `3` `MEMORIAS` y `1` de `1` de `4` `BALANCES`). No incluye datos personales (`has_personal_data: false`). Los subtipos faltantes de `1` y `2` constan como pendientes en `reconciliation_report.json`[^reporte-reconciliacion].
 
 [^api-gaceta]: Descriptor del servicio `services/gaceta-comercio-api.md`.
 [^reporte-reconciliacion]: Auditoría de elementos capturados y pendientes en `data/processed/reconciliation_report.json`.

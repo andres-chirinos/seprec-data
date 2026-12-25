@@ -125,6 +125,9 @@ ESTADO_LABELS = {
     "PENDIENTE": "Pendiente",
     "CANCELADO": "Cancelada",
     "CANCELADA": "Cancelada",
+    "CREADO": "Creada",
+    "ELIMINADO": "Eliminada",
+    "DUPLICADO": "Duplicada",
     "INACTIVO": "Inactiva",
     "SUSPENDIDO": "Suspendida",
 }
@@ -634,10 +637,16 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
     catalogos.sort(key=lambda r: (r["categoriaCodigo"], r["codigo"]))
 
     # 3. Aranceles (UI JSON + CSV) — empty array handled gracefully
+    arancel_cat_overrides = {
+        "INSTRUMENTOS": "Instrumentos",
+        "CONVOCATORIAS Y AVISOS": "Convocatorias y avisos",
+        "MEMORIAS": "Memorias",
+        "BALANCES": "Balances",
+    }
     aranceles: list[dict[str, Any]] = []
     ara_csv_rows: list[list[str]] = []
     for row in ara_rows:
-        cat_n = clean_str(row.get("categoria_nombre")) or "General"
+        cat_n = friendly_title(row.get("categoria_nombre", ""), arancel_cat_overrides, "General")
         sub_n = clean_str(row.get("tipo_publicacion_nombre")) or "Sin subtipo"
         monto = safe_float(row.get("monto_bs"))
         moneda = clean_str(row.get("moneda")) or "BOB"
@@ -857,8 +866,31 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
     for idx, cell in enumerate(celdas, start=1):
         cell["id"] = f"z{idx}"
 
+    if len(georref_empresas) > MAX_PUBLIC_COORD_POINTS:
+        by_dept: dict[str, list[dict[str, Any]]] = {}
+        for emp in georref_empresas:
+            dept_key = emp["codigoIne"] or ""
+            by_dept.setdefault(dept_key, []).append(emp)
+        dept_keys = sorted(by_dept)
+        selected_georref: list[dict[str, Any]] = []
+        round_idx = 0
+        while len(selected_georref) < MAX_PUBLIC_COORD_POINTS:
+            added = False
+            for dk in dept_keys:
+                bucket_rows = by_dept[dk]
+                if round_idx < len(bucket_rows):
+                    selected_georref.append(bucket_rows[round_idx])
+                    added = True
+                    if len(selected_georref) >= MAX_PUBLIC_COORD_POINTS:
+                        break
+            if not added:
+                break
+            round_idx += 1
+    else:
+        selected_georref = georref_empresas
+
     puntos: list[dict[str, Any]] = []
-    for emp in georref_empresas[:MAX_PUBLIC_COORD_POINTS]:
+    for emp in selected_georref:
         depto_p = emp["departamento"] or "Sin departamento"
         muni_p = emp["municipio"]
         if muni_p and muni_p.lower() != depto_p.lower():
@@ -1056,8 +1088,12 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
             "ultimosSeisMeses": safe_int(baseline.get("range_2026_06_24_to_2026_12_24"), 0),
             "instrumentos": safe_int(baseline.get("categoria_1_total_pubs"), 0),
             "convocatorias": safe_int(baseline.get("categoria_2_total_pubs"), 0),
+            "memorias": safe_int(baseline.get("categoria_3_total_pubs"), 0),
+            "balances": safe_int(baseline.get("categoria_4_total_pubs"), 0),
             "subtiposInstrumentos": safe_int(baseline.get("categoria_1_catalog_items_reported"), 0),
             "subtiposConvocatorias": safe_int(baseline.get("categoria_2_catalog_items_reported"), 0),
+            "subtiposMemorias": safe_int(baseline.get("categoria_3_catalog_items_reported"), 0),
+            "subtiposBalances": safe_int(baseline.get("categoria_4_catalog_items_reported"), 0),
         },
         "porSemestre": por_semestre,
         "porCategoria": por_categoria,

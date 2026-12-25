@@ -117,20 +117,49 @@ export function initDialogs(): void {
 
 const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
-export function enhanceSortableTable(table: HTMLTableElement, statusEl: HTMLElement | null): void {
-  const tbody = table.tBodies[0];
-  if (!tbody || !table.tHead) return;
+export function bindTableSortCommands(
+  table: HTMLTableElement,
+  onSort: (
+    button: HTMLButtonElement,
+    th: HTMLTableCellElement,
+    direction: 'ascending' | 'descending',
+  ) => void,
+): void {
+  if (!table.tHead) return;
 
-  const sortBy = (button: HTMLButtonElement) => {
+  const handleSort = (button: HTMLButtonElement) => {
     const th = button.closest('th');
     if (!th || !table.tHead) return;
-    const direction = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+    const direction: 'ascending' | 'descending' =
+      th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
 
     for (const header of Array.from(table.tHead.rows[0].cells)) {
       header.removeAttribute('aria-sort');
     }
     th.setAttribute('aria-sort', direction);
+    onSort(button, th, direction);
+  };
 
+  table.addEventListener('command', (event: Event) => {
+    const cmdEvent = event as Event & { command?: string; source?: Element | null };
+    if (cmdEvent.command === '--sort' && cmdEvent.source instanceof HTMLButtonElement) {
+      handleSort(cmdEvent.source);
+    }
+  });
+
+  // Guarded fallback so supporting browsers never double-sort
+  if (!('commandForElement' in HTMLButtonElement.prototype)) {
+    for (const btn of table.tHead.querySelectorAll<HTMLButtonElement>('button[command="--sort"]')) {
+      btn.addEventListener('click', () => handleSort(btn));
+    }
+  }
+}
+
+export function enhanceSortableTable(table: HTMLTableElement, statusEl: HTMLElement | null): void {
+  const tbody = table.tBodies[0];
+  if (!tbody || !table.tHead) return;
+
+  bindTableSortCommands(table, (button, th, direction) => {
     const colIndex = th.cellIndex;
     const type = th.dataset.type || 'text';
     const factor = direction === 'ascending' ? 1 : -1;
@@ -154,7 +183,10 @@ export function enhanceSortableTable(table: HTMLTableElement, statusEl: HTMLElem
     });
 
     const move = (row: HTMLTableRowElement) => {
-      if ('moveBefore' in tbody && typeof (tbody as HTMLTableSectionElement & { moveBefore?: (node: Node, ref: Node | null) => void }).moveBefore === 'function') {
+      if (
+        'moveBefore' in tbody &&
+        typeof (tbody as HTMLTableSectionElement & { moveBefore?: (node: Node, ref: Node | null) => void }).moveBefore === 'function'
+      ) {
         (tbody as HTMLTableSectionElement & { moveBefore: (node: Node, ref: Node | null) => void }).moveBefore(row, null);
       } else {
         tbody.append(row);
@@ -171,21 +203,7 @@ export function enhanceSortableTable(table: HTMLTableElement, statusEl: HTMLElem
       const rowWord = keyed.length === 1 ? 'fila' : 'filas';
       statusEl.textContent = `Ordenado por ${label}, orden ${dirText}, ${keyed.length} ${rowWord}.`;
     }
-  };
-
-  table.addEventListener('command', (event: Event) => {
-    const cmdEvent = event as Event & { command?: string; source?: Element | null };
-    if (cmdEvent.command === '--sort' && cmdEvent.source instanceof HTMLButtonElement) {
-      sortBy(cmdEvent.source);
-    }
   });
-
-  // Guarded fallback so supporting browsers never double-sort
-  if (!('commandForElement' in HTMLButtonElement.prototype)) {
-    for (const btn of table.tHead.querySelectorAll<HTMLButtonElement>('button[command="--sort"]')) {
-      btn.addEventListener('click', () => sortBy(btn));
-    }
-  }
 }
 
 export function enhanceTabs(container: HTMLElement): void {
