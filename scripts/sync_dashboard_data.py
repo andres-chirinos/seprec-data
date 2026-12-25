@@ -30,9 +30,13 @@ PII_COLUMN_RE = re.compile(
     re.IGNORECASE,
 )
 EMAIL_VALUE_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-# Generic Bolivian mobile numbers (8 digits starting with 6 or 7, optional +591 prefix).
-# Negative lookbehind excludes digits and decimal points so 8-decimal GPS coordinates pass.
-BOLIVIAN_MOBILE_RE = re.compile(r"(?<![\d.])(?:\+?591[\s-]?)?[67]\d{7}(?!\d)")
+# Generic Bolivian mobile numbers (8 digits starting with 6 or 7, optional +591 prefix,
+# including grouped +591/591 forms like '+591 7012 3456' or '591-7012-3456').
+# Negative lookbehinds exclude digits and digit-dot decimals (e.g. -17.78331234, =1.70123456)
+# while still catching dotted prose prefixes (e.g. Cel.70123456, S.R.L.70123456).
+BOLIVIAN_MOBILE_RE = re.compile(
+    r"(?<!\d)(?<!\d\.)(?:\+?591[\s-]+[67]\d{3}[\s-]?\d{4}|(?:\+?591[\s-]?)?[67]\d{7})(?!\d)"
+)
 PII_VALUE_RES = [EMAIL_VALUE_RE, BOLIVIAN_MOBILE_RE]
 
 FREE_TEXT_JSON_KEYS = frozenset(
@@ -486,6 +490,7 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
     # 1. Publicaciones (UI JSON + clean downloadable CSV)
     publicaciones: list[dict[str, Any]] = []
     pub_csv_rows: list[list[str]] = []
+    pub_csv_cat_codes: list[str] = []
     for row in pub_rows:
         pid = clean_str(row.get("id"))
         det = detalle_by_id.get(pid)
@@ -552,6 +557,7 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
                 razon,
             ]
         )
+        pub_csv_cat_codes.append(cat_code)
 
     publicaciones.sort(key=lambda r: (r["fecha"], r["id"]), reverse=True)
 
@@ -737,6 +743,16 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
                 cat_code_labels[cc] == placeholder and p["categoria"] != placeholder
             ):
                 cat_code_labels[cc] = p["categoria"]
+
+    # Propagate finalized category labels back to individual publication records so
+    # resumen.json.porCategoria, publicaciones.json, and publicaciones.csv agree.
+    for p in publicaciones:
+        cc = p["categoriaCodigo"]
+        if cc and cc in cat_code_labels:
+            p["categoria"] = cat_code_labels[cc]
+    for csv_row, p_code in zip(pub_csv_rows, pub_csv_cat_codes):
+        if p_code and p_code in cat_code_labels:
+            csv_row[6] = cat_code_labels[p_code]
 
     baseline_raw = reconciliation.get("verified_task34_baseline")
     baseline: dict[str, Any] = baseline_raw if isinstance(baseline_raw, dict) else {}

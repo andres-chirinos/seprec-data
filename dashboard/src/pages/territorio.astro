@@ -21,13 +21,15 @@ const numerosEs: Record<number, string> = {
   9: 'nueve',
 };
 const notaGraficoTerritorio =
-  sinRegistros === 0
-    ? 'Conteo de empresas en la muestra por departamento; todos los departamentos presentan registros en este corte.'
-    : territorio.length > 0 && sinRegistros === territorio.length
-      ? 'Conteo de empresas en la muestra por departamento; ningún departamento presenta registros en este corte.'
-      : sinRegistros === 1
-        ? 'Conteo de empresas en la muestra por departamento; el departamento restante no presenta registros en este corte.'
-        : `Conteo de empresas en la muestra por departamento; los ${numerosEs[sinRegistros] ?? sinRegistros} departamentos restantes no presentan registros en este corte.`;
+  territorio.length === 0
+    ? 'Conteo de empresas en la muestra por departamento; no existen registros departamentales disponibles en este corte.'
+    : sinRegistros === 0
+      ? 'Conteo de empresas en la muestra por departamento; todos los departamentos presentan registros en este corte.'
+      : sinRegistros === territorio.length
+        ? 'Conteo de empresas en la muestra por departamento; ningún departamento presenta registros en este corte.'
+        : sinRegistros === 1
+          ? 'Conteo de empresas en la muestra por departamento; el departamento restante no presenta registros en este corte.'
+          : `Conteo de empresas en la muestra por departamento; los ${numerosEs[sinRegistros] ?? sinRegistros} departamentos restantes no presentan registros en este corte.`;
 
 const kpiItems = [
   { label: 'Departamentos', value: fmtNum(territorio.length), detail: 'División territorial oficial' },
@@ -73,7 +75,7 @@ const kpiItems = [
           </span>
           <span class="legend-item">
             <span class="legend-swatch" style="background: #7FA4BC;"></span>
-            <span>Medio (40–69 % del mayor)</span>
+            <span>Medio (40–69,9 % del mayor)</span>
           </span>
           <span class="legend-item">
             <span class="legend-swatch" style="background: #1D4E6E;"></span>
