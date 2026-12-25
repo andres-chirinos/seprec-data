@@ -1,0 +1,24 @@
+---
+interface KpiItem {
+  label: string;
+  value: string;
+  detail?: string;
+}
+
+interface Props {
+  items: KpiItem[];
+  ariaLabel?: string;
+}
+
+const { items, ariaLabel = 'Indicadores principales' } = Astro.props;
+---
+
+<section class="kpi-strip" aria-label={ariaLabel}>
+  {items.map((item) => (
+    <div class="kpi-cell">
+      <span class="kpi-label">{item.label}</span>
+      <span class="kpi-value">{item.value}</span>
+      {item.detail && <span class="kpi-detail">{item.detail}</span>}
+    </div>
+  ))}
+</section>

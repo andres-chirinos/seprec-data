@@ -1,0 +1,98 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import KpiStrip from '../components/KpiStrip.astro';
+import { loadSyncedJson, fmtNum, type ResumenData, type DatasetItem } from '../lib/data';
+
+const base = import.meta.env.BASE_URL;
+const resumen = loadSyncedJson<ResumenData>('resumen.json');
+const datasets = loadSyncedJson<DatasetItem[]>('datasets.json');
+
+const totalFilas = datasets.reduce((acc, d) => acc + d.filas, 0);
+
+const kpiItems = [
+  { label: 'Conjuntos', value: fmtNum(datasets.length), detail: 'Archivos temáticos abiertos' },
+  { label: 'Registros', value: fmtNum(totalFilas), detail: 'Filas acumuladas en la muestra' },
+  { label: 'Actualización', value: resumen.actualizado, detail: 'Fecha del último corte' },
+  { label: 'Acceso', value: 'Libre', detail: 'Descarga directa en formato tabular' },
+];
+---
+
+<BaseLayout
+  title="Datos"
+  description="Descarga abierta de conjuntos temáticos del registro comercial de Bolivia y notas metodológicas."
+  currentPath="/datos/"
+>
+  <PageHeader
+    eyebrow="Descargas abiertas"
+    title="Datos"
+    subtitle="Archivos tabulares temáticos listos para descarga directa, con documentación clara sobre alcance y fuentes."
+    sourceLabel="Gaceta Electrónica de Comercio y Registro de Comercio · Muestra verificada"
+    updatedAt={resumen.actualizado}
+  />
+
+  <KpiStrip items={kpiItems} />
+
+  <section class="card" aria-labelledby="descargas-titulo">
+    <div class="card-head">
+      <h2 id="descargas-titulo">Descargas</h2>
+      <span class="card-meta">Codificación universal en texto separado por comas</span>
+    </div>
+
+    <div class="dataset-grid" id="datasets-grid">
+      {datasets.map((ds) => (
+        <article class="dataset-card">
+          <div>
+            <div class="dataset-card-head">
+              <h3>{ds.titulo}</h3>
+              <span class="badge badge-navy">{ds.formato}</span>
+            </div>
+            <p style="font-size: 0.9rem; color: var(--ink-secondary);">{ds.descripcion}</p>
+          </div>
+
+          <div>
+            <div class="dataset-stats">
+              <span><strong>{fmtNum(ds.filas)}</strong> {ds.filas === 1 ? 'fila' : 'filas'}</span>
+              <span><strong>{fmtNum(ds.columnas)}</strong> {ds.columnas === 1 ? 'columna' : 'columnas'}</span>
+              <span>{ds.nota}</span>
+            </div>
+            <div class="dataset-footer" style="margin-block-start: 0.75rem;">
+              <span style="font-size: 0.75rem; color: var(--ink-secondary);">Corte: {ds.actualizado}</span>
+              <a class="btn-link" href={`${base}data/${ds.archivo}`} download>
+                Descargar
+              </a>
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <section class="card" aria-labelledby="metodologia-titulo">
+      <div class="card-head">
+        <h2 id="metodologia-titulo">Metodología</h2>
+        <span class="card-meta">Criterios de organización y cuidado</span>
+      </div>
+      <ul class="clean-list">
+        <li>Las publicaciones mercantiles se organizan por semestres calendario (primer semestre de enero a junio; segundo semestre de julio a diciembre) con una ventana de solapamiento de treinta días para evitar omisiones.</li>
+        <li>Cada registro conserva su matrícula actual y anterior como texto íntegro para no perder ceros iniciales.</li>
+        <li>Los teléfonos y correos privados de contacto se excluyen de las tablas públicas y de las descargas resumidas para resguardar la privacidad de personas naturales.</li>
+        <li>Cuando una categoría no dispone de subtipos oficiales en origen, las filas se etiquetan como «Sin subtipo» para mantener el conteo completo sin descartes.</li>
+      </ul>
+    </section>
+
+    <section class="card" aria-labelledby="fuentes-titulo">
+      <div class="card-head">
+        <h2 id="fuentes-titulo">Fuentes</h2>
+        <span class="card-meta">Origen público y frecuencia</span>
+      </div>
+      <ul class="clean-list">
+        <li><strong>Gaceta Electrónica de Comercio:</strong> avisos, escrituras, convocatorias, memorias, balances y catálogos de actos comerciales publicados por el registro oficial de Bolivia.</li>
+        <li><strong>Directorio de Empresas:</strong> información básica de unidades económicas, estado de vigencia, actualización de matrícula y ubicación territorial.</li>
+        <li><strong>GeoBolivia:</strong> límites departamentales oficiales simplificados en dominio público para visualización local sin servicios externos.</li>
+        <li><strong>Periodicidad:</strong> actualización programada dos veces al año, al cierre de cada semestre.</li>
+      </ul>
+    </section>
+  </div>
+</BaseLayout>

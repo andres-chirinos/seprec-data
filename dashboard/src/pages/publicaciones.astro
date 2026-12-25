@@ -1,0 +1,469 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import KpiStrip from '../components/KpiStrip.astro';
+import SortIcon from '../components/SortIcon.astro';
+import {
+  loadSyncedJson,
+  fmtNum,
+  type ResumenData,
+  type PublicacionItem,
+  type CatalogoItem,
+  type ArancelItem,
+} from '../lib/data';
+import { normalizeSearchText } from '../scripts/ui';
+
+const resumen = loadSyncedJson<ResumenData>('resumen.json');
+const publicaciones = loadSyncedJson<PublicacionItem[]>('publicaciones.json');
+const catalogos = loadSyncedJson<CatalogoItem[]>('catalogos.json');
+const aranceles = loadSyncedJson<ArancelItem[]>('aranceles.json');
+
+const semestres = [...new Set(publicaciones.map((p) => p.semestre))].sort();
+const categorias = [...new Set(['Instrumentos', 'Convocatorias y avisos', 'Memorias', 'Balances', ...publicaciones.map((p) => p.categoria)])];
+const subtipos = [...new Set(['Sin subtipo', ...publicaciones.map((p) => p.subtipo), ...catalogos.map((c) => c.nombre)])];
+
+const kpiItems = [
+  { label: 'Registros', value: fmtNum(publicaciones.length), detail: 'Publicaciones en la muestra' },
+  { label: 'Subtipos', value: fmtNum(catalogos.length), detail: 'De los catálogos observados' },
+  { label: 'Documentos', value: fmtNum(resumen.kpis.detallesDisponibles), detail: 'Con detalle disponible' },
+  { label: 'Aranceles', value: fmtNum(aranceles.length), detail: aranceles.length === 0 ? 'Pendiente de actualización' : 'Tarifas registradas' },
+];
+---
+
+<BaseLayout
+  title="Publicaciones"
+  description="Consulta de publicaciones mercantiles, catálogos de trámites y aranceles de Bolivia."
+  currentPath="/publicaciones/"
+>
+  <PageHeader
+    eyebrow="Gaceta Electrónica de Comercio"
+    title="Publicaciones"
+    subtitle="Avisos, escrituras y memorias mercantiles organizados por semestre, categoría y matrícula comercial."
+    sourceLabel="Gaceta Electrónica de Comercio · Muestra verificada"
+    updatedAt={resumen.actualizado}
+  />
+
+  <KpiStrip items={kpiItems} />
+
+  <section class="card" aria-labelledby="filtros-pub-titulo">
+    <div class="card-head">
+      <h2 id="filtros-pub-titulo">Filtros</h2>
+      <span class="card-meta">Búsqueda directa sobre la muestra cargada</span>
+    </div>
+    <search>
+      <form id="pub-filter-form" class="filter-form" method="GET" action="">
+        <div class="filter-grid">
+          <div class="form-field">
+            <label for="pub-q">Texto o razón social</label>
+            <input
+              type="search"
+              id="pub-q"
+              name="q"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="search"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="pub-mat">Matrícula</label>
+            <input
+              type="text"
+              id="pub-mat"
+              name="matricula"
+              inputmode="numeric"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+            />
+            <span class="field-hint">Actual o anterior, sin perder ceros.</span>
+          </div>
+
+          <div class="form-field">
+            <label for="pub-semestre">Semestre</label>
+            <select id="pub-semestre" name="semestre">
+              <option value="">Todos</option>
+              {semestres.map((s) => (
+                <option value={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="pub-categoria">Categoría</label>
+            <select id="pub-categoria" name="categoria">
+              <option value="">Todas</option>
+              {categorias.map((c) => (
+                <option value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="pub-subtipo">Subtipo</label>
+            <select id="pub-subtipo" name="subtipo">
+              <option value="">Todos</option>
+              {subtipos.map((st) => (
+                <option value={st}>{st}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-actions">
+          <div class="button-group">
+            <button class="btn-primary" type="submit">Filtrar</button>
+            <button class="btn-secondary" type="button" id="pub-reset-btn">Limpiar</button>
+          </div>
+          <p id="pub-status" class="results-status" role="status" aria-live="polite">
+            Mostrando {fmtNum(publicaciones.length)} de {fmtNum(publicaciones.length)} publicaciones.
+          </p>
+        </div>
+      </form>
+    </search>
+  </section>
+
+  <section class="card" aria-labelledby="consulta-pub-titulo">
+    <div class="card-head">
+      <h2 id="consulta-pub-titulo">Consulta</h2>
+      <span class="card-meta">Las categorías Memorias y Balances no presentan subtipos en este corte</span>
+    </div>
+
+    <div class="tabs" id="pub-tabs">
+      <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Vista de publicaciones">
+        <button type="button" role="tab" id="pub-tab-tabla" aria-selected="true" tabindex="0" focusgroupstart>Tabla</button>
+        <button type="button" role="tab" id="pub-tab-grafico" aria-selected="false" tabindex="-1">Gráfico</button>
+      </div>
+
+      <div class="tab-panels">
+        <div role="tabpanel" aria-labelledby="pub-tab-tabla" tabindex="0">
+          <div class="panel-inner">
+            <div tabindex="0" role="region" aria-labelledby="pub-table-caption" class="table-wrapper">
+              <table id="pub-table" class="editorial-table">
+                <caption id="pub-table-caption">Listado de publicaciones comerciales verificadas</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="pub-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Publicación</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="pub-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Razón social</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="pub-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Matrícula</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="pub-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Fecha</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="pub-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Subtipo</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col">Ficha</th>
+                  </tr>
+                </thead>
+                <tbody id="pub-tbody">
+                  {publicaciones.map((pub) => (
+                    <tr
+                      data-id={pub.id}
+                      data-semestre={pub.semestre}
+                      data-categoria={pub.categoria}
+                      data-subtipo={pub.subtipo}
+                      data-matricula={pub.matricula}
+                      data-matricula-anterior={pub.matriculaAnterior}
+                      data-search={normalizeSearchText(`${pub.titulo} ${pub.resumen} ${pub.razonSocial} ${pub.codigo}`)}
+                    >
+                      <th scope="row" data-value={pub.titulo}>
+                        {pub.titulo}
+                        <span class="cell-sub">{pub.codigo} · {pub.semestre}</span>
+                      </th>
+                      <td data-label="Razón social" data-value={pub.razonSocial}>{pub.razonSocial}</td>
+                      <td data-label="Matrícula" class="cell-code" data-value={pub.matricula}>
+                        {pub.matricula || 'Sin dato'}
+                        {pub.matriculaAnterior && <span class="cell-sub">Ant. {pub.matriculaAnterior}</span>}
+                      </td>
+                      <td data-label="Fecha" class="cell-code" data-value={pub.fecha}>{pub.fecha}</td>
+                      <td data-label="Subtipo" data-value={pub.subtipo}>
+                        <span class="badge badge-neutral">{pub.subtipo}</span>
+                      </td>
+                      <td data-label="Ficha" class="cell-action">
+                        <button type="button" class="btn-link" data-open-pub={pub.id}>Ver</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div id="pub-empty" class="empty-state" hidden>
+              <strong>Sin coincidencias</strong>
+              Ninguna publicación de la muestra cumple con los filtros seleccionados.
+            </div>
+            <p id="pub-sort-status" class="visually-hidden" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div role="tabpanel" aria-labelledby="pub-tab-grafico" hidden="until-found">
+          <div class="panel-inner">
+            <div id="pub-chart" class="chart-box"></div>
+            <p class="card-note">Conteo por semestre de las publicaciones que coinciden con el filtro activo.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <section class="card" aria-labelledby="catalogos-titulo">
+      <div class="card-head">
+        <h2 id="catalogos-titulo">Catálogos</h2>
+        <span class="card-meta">{fmtNum(catalogos.length)} subtipos observados</span>
+      </div>
+      <div tabindex="0" role="region" aria-labelledby="cat-table-caption" class="table-wrapper table-auto-height">
+        <table class="editorial-table compact-table">
+          <caption id="cat-table-caption">Subtipos oficiales capturados en Instrumentos y Convocatorias y avisos</caption>
+          <thead>
+            <tr>
+              <th scope="col">Subtipo</th>
+              <th scope="col">Categoría</th>
+              <th scope="col">Código</th>
+            </tr>
+          </thead>
+          <tbody>
+            {catalogos.map((item) => (
+              <tr>
+                <th scope="row">{item.nombre}</th>
+                <td data-label="Categoría">{item.categoria}</td>
+                <td data-label="Código" class="cell-code">{item.codigo}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="card-note">
+        El portal oficial reporta {fmtNum(resumen.referenciaPortal.subtiposInstrumentos)} subtipos para Instrumentos y {fmtNum(resumen.referenciaPortal.subtiposConvocatorias)} para Convocatorias y avisos; aquí se incluyen únicamente los verificados hasta la fecha.
+      </p>
+    </section>
+
+    <section class="card" aria-labelledby="aranceles-titulo">
+      <div class="card-head">
+        <h2 id="aranceles-titulo">Aranceles</h2>
+        <span class="card-meta">Tarifario oficial en bolivianos</span>
+      </div>
+      {aranceles.length === 0 ? (
+        <div class="empty-state">
+          <strong>Sin tarifas publicadas en este corte</strong>
+          El tarifario oficial de publicaciones no estuvo disponible durante la captura de esta muestra y se incorporará en la próxima actualización semestral.
+        </div>
+      ) : (
+        <div tabindex="0" role="region" aria-labelledby="ara-caption" class="table-wrapper">
+          <table class="editorial-table" style="min-inline-size: 420px;">
+            <caption id="ara-caption">Tarifario vigente de publicaciones mercantiles</caption>
+            <thead>
+              <tr>
+                <th scope="col">Subtipo</th>
+                <th scope="col">Categoría</th>
+                <th scope="col" class="cell-num">Monto</th>
+              </tr>
+            </thead>
+            <tbody>
+              {aranceles.map((a) => (
+                <tr>
+                  <th scope="row">{a.subtipo}</th>
+                  <td data-label="Categoría">{a.categoria}</td>
+                  <td data-label="Monto" class="cell-num">
+                    {a.monto === null ? 'Sin dato' : `${a.monto.toFixed(2)} ${a.moneda}`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  </div>
+
+  <dialog id="publicacion-dialog" closedby="any" aria-labelledby="pub-dialog-title">
+    <div class="dialog-head">
+      <h2 id="pub-dialog-title">Detalle</h2>
+      <button type="button" class="dialog-close" command="close" commandfor="publicacion-dialog" aria-label="Cerrar detalle">
+        Cerrar
+      </button>
+    </div>
+    <div class="dialog-body" id="pub-dialog-body"></div>
+  </dialog>
+
+  <script>
+    import { enhanceSortableTable, normalizeSearchText, setTextElement } from '../scripts/ui';
+    import { renderVerticalBars, PALETTE } from '../scripts/charts';
+    import type { PublicacionItem } from '../lib/data';
+
+    const baseUrl = (window as unknown as { __APP_BASE__?: string }).__APP_BASE__ || '/';
+    const form = document.getElementById('pub-filter-form') as HTMLFormElement | null;
+    const table = document.getElementById('pub-table') as HTMLTableElement | null;
+    const tbody = document.getElementById('pub-tbody');
+    const emptyEl = document.getElementById('pub-empty');
+    const statusEl = document.getElementById('pub-status');
+    const sortStatus = document.getElementById('pub-sort-status');
+    const chartEl = document.getElementById('pub-chart');
+    const dialog = document.getElementById('publicacion-dialog') as HTMLDialogElement | null;
+    const dialogBody = document.getElementById('pub-dialog-body');
+    const resetBtn = document.getElementById('pub-reset-btn');
+
+    if (table) enhanceSortableTable(table, sortStatus);
+
+    let itemsById = new Map<string, PublicacionItem>();
+
+    function renderDetail(item: PublicacionItem) {
+      if (!dialogBody || !dialog) return;
+      dialogBody.replaceChildren();
+
+      const dl = document.createElement('dl');
+      dl.className = 'detail-dl';
+
+      const pairs: Array<[string, string, boolean]> = [
+        ['Título', item.titulo, true],
+        ['Resumen', item.resumen || 'Sin resumen disponible.', true],
+        ['Razón social', item.razonSocial, true],
+        ['Código', item.codigo || 'Sin código', false],
+        ['Fecha', item.fecha || 'Sin fecha', false],
+        ['Semestre', item.semestre, false],
+        ['Categoría', item.categoria, false],
+        ['Subtipo', item.subtipo, false],
+        ['Matrícula', item.matricula || 'Sin dato', false],
+        ['Matrícula anterior', item.matriculaAnterior || 'Sin dato', false],
+        [
+          'Documento',
+          item.tieneDocumento
+            ? `Disponible en origen${item.tamanoDocumento ? ` (~${item.tamanoDocumento} estimados)` : ''}`
+            : 'No adjunto en esta muestra',
+          true,
+        ],
+      ];
+
+      for (const [label, value, span] of pairs) {
+        const wrap = document.createElement('div');
+        if (span) wrap.className = 'detail-span';
+        setTextElement(wrap, 'dt', label);
+        setTextElement(wrap, 'dd', value);
+        dl.appendChild(wrap);
+      }
+
+      dialogBody.appendChild(dl);
+      if (!dialog.open) dialog.showModal();
+    }
+
+    function bindRowButtons() {
+      document.querySelectorAll<HTMLButtonElement>('[data-open-pub]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.openPub || '';
+          const item = itemsById.get(id);
+          if (item) renderDetail(item);
+        });
+      });
+    }
+
+    function applyFilters() {
+      if (!form || !tbody) return;
+      const fd = new FormData(form);
+      const q = normalizeSearchText(String(fd.get('q') || '').trim());
+      const mat = String(fd.get('matricula') || '').trim();
+      const sem = String(fd.get('semestre') || '');
+      const cat = String(fd.get('categoria') || '');
+      const sub = String(fd.get('subtipo') || '');
+
+      const rows = Array.from(tbody.rows);
+      let visible = 0;
+      const semCounts = new Map<string, number>();
+
+      for (const row of rows) {
+        const okQ = !q || normalizeSearchText(row.dataset.search || '').includes(q);
+        const okMat =
+          !mat ||
+          (row.dataset.matricula || '').includes(mat) ||
+          (row.dataset.matriculaAnterior || '').includes(mat);
+        const okSem = !sem || row.dataset.semestre === sem;
+        const okCat = !cat || row.dataset.categoria === cat;
+        const okSub = !sub || row.dataset.subtipo === sub;
+        const show = okQ && okMat && okSem && okCat && okSub;
+        row.hidden = !show;
+        if (show) {
+          visible += 1;
+          const s = row.dataset.semestre || 'Sin periodo';
+          semCounts.set(s, (semCounts.get(s) || 0) + 1);
+        }
+      }
+
+      if (emptyEl) emptyEl.hidden = visible > 0;
+      if (table) table.hidden = visible === 0;
+      if (statusEl) {
+        statusEl.textContent = `Mostrando ${visible} de ${rows.length} publicaciones.`;
+      }
+
+      if (chartEl) {
+        const chartData = Array.from(semCounts.entries())
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([label, value]) => ({ label, value, color: PALETTE.navy }));
+        renderVerticalBars(chartEl, chartData, {
+          ariaLabel: 'Publicaciones filtradas por semestre',
+          yLabel: 'Registros',
+        });
+      }
+    }
+
+    async function init() {
+      const resp = await fetch(`${baseUrl}data/publicaciones.json`);
+      if (resp.ok) {
+        const items = (await resp.json()) as PublicacionItem[];
+        itemsById = new Map(items.map((i) => [i.id, i]));
+      }
+      bindRowButtons();
+
+      // Hydrate initial filters from URL query string (from global Buscar dialog)
+      const params = new URLSearchParams(window.location.search);
+      const qInput = document.getElementById('pub-q') as HTMLInputElement | null;
+      const matInput = document.getElementById('pub-mat') as HTMLInputElement | null;
+      if (qInput && params.has('q')) qInput.value = params.get('q') || '';
+      if (matInput && params.has('matricula')) matInput.value = params.get('matricula') || '';
+
+      applyFilters();
+
+      if (form) {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          applyFilters();
+        });
+      }
+      if (qInput) {
+        qInput.addEventListener('keydown', (e: KeyboardEvent) => {
+          if (e.key === 'Enter' && e.isComposing) e.preventDefault();
+        });
+      }
+      if (resetBtn && form) {
+        resetBtn.addEventListener('click', () => {
+          form.reset();
+          if (window.location.search) {
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+          applyFilters();
+        });
+      }
+    }
+
+    init();
+  </script>
+</BaseLayout>

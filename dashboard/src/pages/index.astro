@@ -1,0 +1,222 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import KpiStrip from '../components/KpiStrip.astro';
+import {
+  loadSyncedJson,
+  fmtNum,
+  type ResumenData,
+  type PublicacionItem,
+  type EmpresaItem,
+} from '../lib/data';
+
+const base = import.meta.env.BASE_URL;
+const resumen = loadSyncedJson<ResumenData>('resumen.json');
+const publicaciones = loadSyncedJson<PublicacionItem[]>('publicaciones.json');
+const empresas = loadSyncedJson<EmpresaItem[]>('empresas.json');
+
+const kpiItems = [
+  {
+    label: 'Publicaciones',
+    value: fmtNum(resumen.kpis.publicacionesMuestra),
+    detail: 'Registros en esta muestra',
+  },
+  {
+    label: 'Empresas',
+    value: fmtNum(resumen.kpis.empresasMuestra),
+    detail: `${fmtNum(resumen.kpis.empresasActivas)} ${resumen.kpis.empresasActivas === 1 ? 'activa' : 'activas'} · ${fmtNum(resumen.kpis.empresasPendientes)} ${resumen.kpis.empresasPendientes === 1 ? 'pendiente' : 'pendientes'}`,
+  },
+  {
+    label: 'Catálogos',
+    value: fmtNum(resumen.kpis.subtiposCatalogados),
+    detail: 'Subtipos oficiales capturados',
+  },
+  {
+    label: 'Departamentos',
+    value: `${fmtNum(resumen.kpis.departamentosConDatos)} / ${fmtNum(resumen.kpis.departamentosTotal)}`,
+    detail: 'Con presencia en la muestra',
+  },
+];
+---
+
+<BaseLayout
+  title="Resumen"
+  description="Panorama editorial de publicaciones mercantiles y empresas registradas en Bolivia."
+  currentPath="/"
+>
+  <PageHeader
+    eyebrow="Observatorio comercial · Bolivia"
+    title="Resumen"
+    subtitle="Seguimiento ciudadano de las publicaciones mercantiles y del directorio empresarial oficial."
+    sourceLabel="Gaceta Electrónica de Comercio y Registro de Comercio · Muestra verificada"
+    updatedAt={resumen.actualizado}
+  />
+
+  <aside class="coverage-note" aria-label="Alcance de los datos">
+    <span>{resumen.notaCobertura}</span>
+    <div class="coverage-metrics">
+      <span>Referencia del portal: <strong>{fmtNum(resumen.referenciaPortal.publicacionesTotales)}</strong> publicaciones históricas</span>
+      <span>Último semestre: <strong>{fmtNum(resumen.referenciaPortal.ultimoSemestre)}</strong></span>
+    </div>
+  </aside>
+
+  <KpiStrip items={kpiItems} />
+
+  <div class="grid-2">
+    <section class="card" aria-labelledby="evolucion-titulo">
+      <div class="card-head">
+        <h2 id="evolucion-titulo">Evolución</h2>
+        <span class="card-meta">Publicaciones por semestre en la muestra</span>
+      </div>
+      <div id="chart-semestres" class="chart-box" aria-live="off">
+        <p class="card-note">Cargando gráfico de periodos…</p>
+      </div>
+      <p class="card-note">
+        Distribución temporal de las {fmtNum(resumen.kpis.publicacionesMuestra)} publicaciones verificadas en este corte ({resumen.porSemestre.map((s) => `${s.semestre}: ${s.cantidad}`).join(' · ')}).
+      </p>
+    </section>
+
+    <section class="card" aria-labelledby="categorias-titulo">
+      <div class="card-head">
+        <h2 id="categorias-titulo">Categorías</h2>
+        <span class="card-meta">Referencia histórica del portal oficial</span>
+      </div>
+      <div id="chart-categorias" class="chart-box" aria-live="off">
+        <p class="card-note">Cargando gráfico por categoría…</p>
+      </div>
+      <p class="card-note">
+        Conteos generales reportados por el portal para Instrumentos ({fmtNum(resumen.referenciaPortal.instrumentos)}) y Convocatorias y avisos ({fmtNum(resumen.referenciaPortal.convocatorias)}).
+      </p>
+    </section>
+  </div>
+
+  <div class="grid-2">
+    <section class="card" aria-labelledby="registro-titulo">
+      <div class="card-head">
+        <h2 id="registro-titulo">Registro</h2>
+        <span class="card-meta">Vigencia y actualización en la muestra</span>
+      </div>
+      <div id="chart-empresas-estado" class="chart-box" aria-live="off"></div>
+      <div class="mini-stats">
+        <div class="mini-stat-box">
+          <div class="mini-stat-label">Empresas activas</div>
+          <div class="mini-stat-num">{fmtNum(resumen.kpis.empresasActivas)}</div>
+        </div>
+        <div class="mini-stat-box">
+          <div class="mini-stat-label">Matrículas renovadas</div>
+          <div class="mini-stat-num">{fmtNum(resumen.kpis.empresasRenovadas)}</div>
+        </div>
+        <div class="mini-stat-box">
+          <div class="mini-stat-label">En estado pendiente</div>
+          <div class="mini-stat-num">{fmtNum(resumen.kpis.empresasPendientes)}</div>
+        </div>
+        <div class="mini-stat-box">
+          <div class="mini-stat-label">No renovadas</div>
+          <div class="mini-stat-num">{fmtNum(resumen.kpis.empresasNoRenovadas)}</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="actividad-titulo">
+      <div class="card-head">
+        <h2 id="actividad-titulo">Actividad</h2>
+        <span class="card-meta">Últimos registros verificados</span>
+      </div>
+      <div tabindex="0" role="region" aria-labelledby="actividad-caption" class="table-wrapper table-auto-height">
+        <table class="editorial-table compact-table">
+          <caption id="actividad-caption">Publicaciones y empresas verificadas en este corte</caption>
+          <thead>
+            <tr>
+              <th scope="col">Entidad</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Periodo</th>
+            </tr>
+          </thead>
+          <tbody>
+            {publicaciones.map((pub) => (
+              <tr>
+                <th scope="row">
+                  {pub.razonSocial}
+                  <span class="cell-sub">{pub.titulo}</span>
+                </th>
+                <td data-label="Tipo">
+                  <span class="badge badge-navy">Publicación</span>
+                </td>
+                <td data-label="Periodo" class="cell-code">{pub.fecha}</td>
+              </tr>
+            ))}
+            {empresas.map((emp) => (
+              <tr>
+                <th scope="row">
+                  {emp.razonSocial}
+                  <span class="cell-sub">{emp.departamento} · {emp.tipo}</span>
+                </th>
+                <td data-label="Tipo">
+                  <span class={emp.estado === 'Activa' ? 'badge badge-navy' : 'badge badge-terracotta'}>
+                    {emp.estado}
+                  </span>
+                </td>
+                <td data-label="Periodo" class="cell-code">{emp.ultimoAnio || 'Sin año'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="card-note">
+        Explore los registros completos en <a href={`${base}publicaciones/`}>Publicaciones</a> y <a href={`${base}empresas/`}>Empresas</a>.
+      </p>
+    </section>
+  </div>
+
+  <script>
+    import { renderVerticalBars, renderHorizontalBars, PALETTE } from '../scripts/charts';
+    import type { ResumenData } from '../lib/data';
+
+    const baseUrl = (window as unknown as { __APP_BASE__?: string }).__APP_BASE__ || '/';
+
+    async function hydrateResumen() {
+      const resp = await fetch(`${baseUrl}data/resumen.json`);
+      if (!resp.ok) return;
+      const data = (await resp.json()) as ResumenData;
+
+      const semEl = document.getElementById('chart-semestres');
+      if (semEl) {
+        renderVerticalBars(
+          semEl,
+          data.porSemestre.map((d) => ({ label: d.semestre, value: d.cantidad, color: PALETTE.navy })),
+          { ariaLabel: 'Publicaciones por semestre en la muestra', yLabel: 'Registros' },
+        );
+      }
+
+      const catEl = document.getElementById('chart-categorias');
+      if (catEl) {
+        const refRows = data.porCategoria
+          .filter((c) => c.universoObservado > 0)
+          .map((c) => ({
+            label: c.categoria,
+            value: c.universoObservado,
+            color: c.codigo === '1' ? PALETTE.navy : PALETTE.ochre,
+          }));
+        renderHorizontalBars(catEl, refRows, {
+          ariaLabel: 'Publicaciones históricas reportadas por categoría',
+          marginLeft: 162,
+        });
+      }
+
+      const empEl = document.getElementById('chart-empresas-estado');
+      if (empEl) {
+        renderVerticalBars(
+          empEl,
+          data.porEstadoEmpresa.map((d) => ({
+            label: d.estado,
+            value: d.cantidad,
+            color: d.estado === 'Activa' ? PALETTE.navy : PALETTE.terracotta,
+          })),
+          { ariaLabel: 'Empresas de la muestra según estado', height: 190 },
+        );
+      }
+    }
+
+    hydrateResumen();
+  </script>
+</BaseLayout>
