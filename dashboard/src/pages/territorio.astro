@@ -3,12 +3,21 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from '../components/PageHeader.astro';
 import KpiStrip from '../components/KpiStrip.astro';
 import SortIcon from '../components/SortIcon.astro';
-import { loadSyncedJson, fmtNum, type ResumenData, type TerritorioItem } from '../lib/data';
+import {
+  loadSyncedJson,
+  fmtNum,
+  fmtCoordEs,
+  type ResumenData,
+  type TerritorioItem,
+  type CoordenadasData,
+} from '../lib/data';
 
 const resumen = loadSyncedJson<ResumenData>('resumen.json');
 const territorio = loadSyncedJson<TerritorioItem[]>('territorio.json');
+const coordenadas = loadSyncedJson<CoordenadasData>('coordenadas.json');
 
 const inicial = territorio.find((d) => d.empresas > 0) || territorio[0] || null;
+const focoInicial = coordenadas.celdas[0] || null;
 const sinRegistros = territorio.filter((d) => d.empresas === 0).length;
 const numerosEs: Record<number, string> = {
   2: 'dos',
@@ -35,19 +44,19 @@ const kpiItems = [
   { label: 'Departamentos', value: fmtNum(territorio.length), detail: 'División territorial oficial' },
   { label: 'Observados', value: fmtNum(resumen.kpis.departamentosConDatos), detail: 'Con registros en la muestra' },
   { label: 'Empresas', value: fmtNum(resumen.kpis.empresasMuestra), detail: 'Total del directorio en muestra' },
-  { label: 'Activas', value: fmtNum(resumen.kpis.empresasActivas), detail: 'Con operación vigente' },
+  { label: 'Georreferenciadas', value: fmtNum(coordenadas.totalGeorreferenciadas), detail: 'Con coordenadas en mapa' },
 ];
 ---
 
 <BaseLayout
   title="Territorio"
-  description="Distribución departamental de las empresas observadas en Bolivia con cartografía local."
+  description="Distribución departamental y concentración por coordenadas de las empresas observadas en Bolivia con cartografía local."
   currentPath="/territorio/"
 >
   <PageHeader
     eyebrow="Distribución territorial · Bolivia"
     title="Territorio"
-    subtitle="Presencia departamental de las empresas incluidas en la muestra verificada sobre los nueve departamentos."
+    subtitle="Presencia departamental y concentración espacial de las empresas incluidas en la muestra verificada."
     sourceLabel="Registro de Comercio y cartografía GeoBolivia (Dominio Público)"
     updatedAt={resumen.actualizado}
   />
@@ -118,6 +127,10 @@ const kpiItems = [
               <dd id="d-pendientes">{fmtNum(inicial.pendientes)}</dd>
             </div>
             <div class="dept-detail-item">
+              <dt>Georreferenciadas</dt>
+              <dd id="d-georref">{fmtNum(inicial.georreferenciadas)}</dd>
+            </div>
+            <div class="dept-detail-item">
               <dt>Población</dt>
               <dd id="d-poblacion">{fmtNum(inicial.poblacion)}</dd>
             </div>
@@ -138,6 +151,162 @@ const kpiItems = [
           No se encontraron registros departamentales disponibles en este corte.
         </div>
       )}
+    </section>
+  </div>
+
+  <div class="grid-map">
+    <section class="card" aria-labelledby="concentracion-titulo">
+      <div class="card-head">
+        <h2 id="concentracion-titulo">Concentración</h2>
+        <span class="card-meta">Densidad espacial y coordenadas declaradas</span>
+      </div>
+
+      <form id="coord-filter-form" class="filter-form coord-controls">
+        <div class="filter-grid">
+          <div class="form-field">
+            <label for="coord-depto">Departamento</label>
+            <select id="coord-depto" name="departamento">
+              <option value="">Todos</option>
+              {territorio.map((d) => (
+                <option value={d.codigo}>{d.departamento}</option>
+              ))}
+            </select>
+          </div>
+
+          <fieldset class="filter-fieldset">
+            <legend>Capa</legend>
+            <div class="radio-row">
+              <label class="radio-option">
+                <input type="radio" name="capa" value="concentracion" checked />
+                <span>Concentración</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="capa" value="agrupacion" />
+                <span>Agrupación</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="capa" value="ubicaciones" />
+                <span>Ubicaciones</span>
+              </label>
+            </div>
+          </fieldset>
+        </div>
+      </form>
+
+      <figure class="map-figure">
+        <div id="bolivia-coords-map" class="chart-box" aria-live="off">
+          <p class="card-note">Cargando mapa de coordenadas…</p>
+        </div>
+        <div class="map-legend" aria-label="Leyenda del mapa de concentración">
+          <span class="legend-item">
+            <span class="legend-swatch" style="background: #F9ECEA; border-color: #B84A39;"></span>
+            <span>Densidad espacial</span>
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch legend-swatch-dot" style="background: rgba(184, 74, 57, 0.32); border-color: #B84A39;"></span>
+            <span>Foco concentrado</span>
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch legend-swatch-dot" style="background: #1D4E6E; border-color: #FFFFFF;"></span>
+            <span>Coordenada puntual</span>
+          </span>
+        </div>
+        <figcaption>
+          Ubicaciones con coordenadas geográficas válidas dentro del territorio boliviano ({fmtNum(coordenadas.totalGeorreferenciadas)} de {fmtNum(coordenadas.totalEmpresas)} empresas en este corte). La densidad utiliza las coordenadas declaradas en cada establecimiento.
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="card" aria-labelledby="coordenadas-titulo">
+      <div class="card-head">
+        <h2 id="coordenadas-titulo">Coordenadas</h2>
+        <span class="card-meta" id="coord-card-meta">
+          {coordenadas.zonasConcentracion > 0
+            ? `${fmtNum(coordenadas.zonasConcentracion)} ${coordenadas.zonasConcentracion === 1 ? 'foco identificado' : 'focos identificados'}`
+            : 'Sin coordenadas'}
+        </span>
+      </div>
+
+      {focoInicial ? (
+        <>
+          <dl class="dept-detail-list" id="coord-focus-dl" style="margin-block-end: 1rem;">
+            <div class="dept-detail-item">
+              <dt id="c-ubicacion-label">Ubicación</dt>
+              <dd id="c-ubicacion">{focoInicial.ubicacion}</dd>
+            </div>
+            <div class="dept-detail-item">
+              <dt>Coordenadas</dt>
+              <dd id="c-posicion">{fmtCoordEs(focoInicial.latitud, focoInicial.longitud)}</dd>
+            </div>
+            <div class="dept-detail-item">
+              <dt>Empresas</dt>
+              <dd id="c-empresas">{fmtNum(focoInicial.empresas)}</dd>
+            </div>
+            <div class="dept-detail-item">
+              <dt>Cobertura</dt>
+              <dd id="c-cobertura">{coordenadas.coberturaPorcentaje.toFixed(1).replace('.', ',')} %</dd>
+            </div>
+          </dl>
+
+          <div tabindex="0" role="region" aria-labelledby="coord-table-caption" class="table-wrapper table-auto-height">
+            <table id="coord-table" class="editorial-table">
+              <caption id="coord-table-caption">Focos de concentración empresarial por ubicación geográfica</caption>
+              <thead>
+                <tr>
+                  <th scope="col" data-type="text">
+                    <button type="button" commandfor="coord-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                      <span>Ubicación</span>
+                      <SortIcon />
+                    </button>
+                  </th>
+                  <th scope="col" data-type="text">
+                    <button type="button" commandfor="coord-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                      <span>Coordenadas</span>
+                      <SortIcon />
+                    </button>
+                  </th>
+                  <th scope="col" data-type="number">
+                    <button type="button" commandfor="coord-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                      <span>Empresas</span>
+                      <SortIcon />
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody id="coord-table-body">
+                {coordenadas.celdas.map((c, idx) => (
+                  <tr
+                    class={`coord-focus-row${idx === 0 ? ' is-selected' : ''}`}
+                    data-cell-id={c.id}
+                    data-dept-code={c.codigoIne}
+                  >
+                    <th scope="row" data-value={c.ubicacion}>
+                      <button type="button" class="coord-focus-btn" data-select-cell={c.id}>
+                        {c.ubicacion}
+                      </button>
+                    </th>
+                    <td data-label="Coordenadas" data-value={`${c.latitud},${c.longitud}`}>
+                      {fmtCoordEs(c.latitud, c.longitud)}
+                    </td>
+                    <td data-label="Empresas" class="cell-num" data-value={String(c.empresas)}>
+                      <span class="badge badge-navy">{fmtNum(c.empresas)}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p id="coord-status" class="card-note" role="status" aria-live="polite">
+            {`Mostrando ${fmtNum(coordenadas.zonasConcentracion)} ${coordenadas.zonasConcentracion === 1 ? 'foco' : 'focos'} con ${fmtNum(coordenadas.totalGeorreferenciadas)} ${coordenadas.totalGeorreferenciadas === 1 ? 'empresa georreferenciada' : 'empresas georreferenciadas'}.`}
+          </p>
+        </>
+      ) : (
+        <div class="empty-state">
+          <strong>Sin coordenadas</strong>
+          Ninguna empresa de este corte cuenta con coordenadas válidas dentro de Bolivia.
+        </div>
+      )}
+      <p id="coord-sort-status" class="visually-hidden" role="status" aria-live="polite"></p>
     </section>
   </div>
 
@@ -247,30 +416,60 @@ const kpiItems = [
 
   <script>
     import { enhanceSortableTable, formatNumberEs } from '../scripts/ui';
-    import { renderBoliviaChoropleth, renderEmptyNotice, renderHorizontalBars, PALETTE, type DeptDatum } from '../scripts/charts';
+    import {
+      renderBoliviaChoropleth,
+      renderBoliviaCoordinateMap,
+      renderEmptyNotice,
+      renderHorizontalBars,
+      PALETTE,
+      type DeptDatum,
+      type CoordCellDatum,
+      type CoordPointDatum,
+      type CoordMapMode,
+    } from '../scripts/charts';
+    import type { CoordenadasData } from '../lib/data';
 
     const baseUrl = (window as unknown as { __APP_BASE__?: string }).__APP_BASE__ || '/';
     const mapEl = document.getElementById('bolivia-map');
+    const coordsMapEl = document.getElementById('bolivia-coords-map');
     const chartEl = document.getElementById('ter-chart');
     const table = document.getElementById('ter-table') as HTMLTableElement | null;
     const sortStatus = document.getElementById('ter-sort-status');
+    const coordTable = document.getElementById('coord-table') as HTMLTableElement | null;
+    const coordSortStatus = document.getElementById('coord-sort-status');
+    const coordDeptSelect = document.getElementById('coord-depto') as HTMLSelectElement | null;
+    const coordForm = document.getElementById('coord-filter-form') as HTMLFormElement | null;
+    const coordStatus = document.getElementById('coord-status');
+    const coordMeta = document.getElementById('coord-card-meta');
 
     if (table) enhanceSortableTable(table, sortStatus);
+    if (coordTable) enhanceSortableTable(coordTable, coordSortStatus);
+
+    function fmtCoordClient(lat: number, lon: number): string {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return 'Sin dato';
+      const latHem = lat < 0 ? 'S' : 'N';
+      const lonHem = lon < 0 ? 'O' : 'E';
+      const latStr = Math.abs(lat).toFixed(2).replace('.', ',');
+      const lonStr = Math.abs(lon).toFixed(2).replace('.', ',');
+      return `${latStr}° ${latHem} · ${lonStr}° ${lonHem}`;
+    }
+
+    function setElText(id: string, text: string) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    }
 
     function showDept(dept: DeptDatum) {
-      const set = (id: string, text: string) => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = text;
-      };
-      set('dept-selected-code', `${dept.sigla} · Código ${dept.codigo}`);
-      set('dept-selected-name', dept.departamento);
-      set('d-capital', dept.capital);
-      set('d-empresas', formatNumberEs(dept.empresas));
-      set('d-activas', formatNumberEs(dept.activas));
-      set('d-pendientes', formatNumberEs(dept.pendientes));
-      set('d-poblacion', formatNumberEs(dept.poblacion));
-      set('d-superficie', `${formatNumberEs(dept.superficieKm2)} km²`);
-      set(
+      setElText('dept-selected-code', `${dept.sigla} · Código ${dept.codigo}`);
+      setElText('dept-selected-name', dept.departamento);
+      setElText('d-capital', dept.capital);
+      setElText('d-empresas', formatNumberEs(dept.empresas));
+      setElText('d-activas', formatNumberEs(dept.activas));
+      setElText('d-pendientes', formatNumberEs(dept.pendientes));
+      setElText('d-georref', formatNumberEs(dept.georreferenciadas ?? 0));
+      setElText('d-poblacion', formatNumberEs(dept.poblacion));
+      setElText('d-superficie', `${formatNumberEs(dept.superficieKm2)} km²`);
+      setElText(
         'dept-selected-note',
         dept.empresas > 0
           ? `Representa el ${dept.porcentaje.toFixed(1).replace('.', ',')} % de las empresas incluidas en esta muestra.`
@@ -278,41 +477,163 @@ const kpiItems = [
       );
     }
 
+    function showFocusCell(cell: CoordCellDatum, coveragePct: number) {
+      setElText('c-ubicacion-label', 'Ubicación');
+      setElText('c-ubicacion', cell.ubicacion);
+      setElText('c-posicion', fmtCoordClient(cell.latitud, cell.longitud));
+      setElText('c-empresas', formatNumberEs(cell.empresas));
+      setElText('c-cobertura', `${coveragePct.toFixed(1).replace('.', ',')} %`);
+      document.querySelectorAll<HTMLTableRowElement>('#coord-table-body tr').forEach((row) => {
+        row.classList.toggle('is-selected', row.dataset.cellId === cell.id);
+      });
+    }
+
+    function showFocusPoint(point: CoordPointDatum, coveragePct: number) {
+      setElText('c-ubicacion-label', 'Empresa');
+      setElText('c-ubicacion', `${point.razonSocial} (${point.ubicacion})`);
+      setElText('c-posicion', fmtCoordClient(point.latitud, point.longitud));
+      setElText('c-empresas', point.estado);
+      setElText('c-cobertura', `${coveragePct.toFixed(1).replace('.', ',')} %`);
+    }
+
     async function init() {
-      const resp = await fetch(`${baseUrl}data/territorio.json`);
-      if (!resp.ok) return;
-      const rows = (await resp.json()) as DeptDatum[];
-      let selectedCode = rows.find((r) => r.empresas > 0)?.codigo || rows[0]?.codigo;
+      const [terResp, coordResp] = await Promise.all([
+        fetch(`${baseUrl}data/territorio.json`),
+        fetch(`${baseUrl}data/coordenadas.json`),
+      ]);
 
-      const drawMap = () => {
-        if (!mapEl) return;
-        if (!rows.length) {
-          renderEmptyNotice(mapEl, 'No existen registros departamentales disponibles para mostrar el mapa.');
-          return;
+      if (terResp.ok) {
+        const rows = (await terResp.json()) as DeptDatum[];
+        let selectedCode = rows.find((r) => r.empresas > 0)?.codigo || rows[0]?.codigo;
+
+        const drawMap = () => {
+          if (!mapEl) return;
+          if (!rows.length) {
+            renderEmptyNotice(mapEl, 'No existen registros departamentales disponibles para mostrar el mapa.');
+            return;
+          }
+          renderBoliviaChoropleth(mapEl, rows, {
+            selectedCode,
+            onSelect: (dept) => {
+              selectedCode = dept.codigo;
+              showDept(dept);
+              drawMap();
+            },
+          });
+        };
+
+        drawMap();
+
+        if (chartEl) {
+          const ordered = [...rows].sort((a, b) => b.empresas - a.empresas || a.departamento.localeCompare(b.departamento));
+          renderHorizontalBars(
+            chartEl,
+            ordered.map((d) => ({
+              label: d.departamento,
+              value: d.empresas,
+              color: d.empresas > 0 ? PALETTE.navy : PALETTE.mapEmpty,
+            })),
+            { ariaLabel: 'Empresas registradas en la muestra por departamento', marginLeft: 112 },
+          );
         }
-        renderBoliviaChoropleth(mapEl, rows, {
-          selectedCode,
-          onSelect: (dept) => {
-            selectedCode = dept.codigo;
-            showDept(dept);
-            drawMap();
-          },
+      }
+
+      if (coordResp.ok && coordsMapEl) {
+        const data = (await coordResp.json()) as CoordenadasData;
+        const celdas = data.celdas || [];
+        const puntos = data.puntos || [];
+        const cellById = new Map(celdas.map((c) => [c.id, c]));
+
+        let mode: CoordMapMode = 'concentracion';
+        let filterDept = coordDeptSelect?.value || '';
+        let selectedCellId = celdas[0]?.id;
+
+        const updateCoordView = () => {
+          const visibleCeldas = celdas.filter((c) => !filterDept || c.codigoIne === filterDept);
+          const visiblePuntos = puntos.filter((p) => !filterDept || p.codigoIne === filterDept);
+
+          if (!visibleCeldas.some((c) => c.id === selectedCellId)) {
+            selectedCellId = visibleCeldas[0]?.id;
+          }
+
+          renderBoliviaCoordinateMap(coordsMapEl, celdas, puntos, {
+            mode,
+            filterDeptCode: filterDept,
+            selectedCellId,
+            onSelectCell: (cell) => {
+              selectedCellId = cell.id;
+              showFocusCell(cell, data.coberturaPorcentaje);
+              updateCoordView();
+            },
+            onSelectPoint: (point) => {
+              showFocusPoint(point, data.coberturaPorcentaje);
+            },
+          });
+
+          document.querySelectorAll<HTMLTableRowElement>('#coord-table-body tr').forEach((row) => {
+            const matchDept = !filterDept || row.dataset.deptCode === filterDept;
+            row.hidden = !matchDept;
+            row.classList.toggle('is-selected', row.dataset.cellId === selectedCellId && matchDept);
+          });
+
+          if (visibleCeldas.length > 0 && selectedCellId) {
+            const chosen = cellById.get(selectedCellId);
+            if (chosen && mode !== 'ubicaciones') {
+              showFocusCell(chosen, data.coberturaPorcentaje);
+            }
+          } else {
+            setElText('c-ubicacion-label', 'Ubicación');
+            setElText('c-ubicacion', 'Sin coordenadas');
+            setElText('c-posicion', 'Sin dato');
+            setElText('c-empresas', '0');
+            setElText('c-cobertura', `${data.coberturaPorcentaje.toFixed(1).replace('.', ',')} %`);
+          }
+
+          if (coordMeta) {
+            coordMeta.textContent =
+              visibleCeldas.length > 0
+                ? `${formatNumberEs(visibleCeldas.length)} ${visibleCeldas.length === 1 ? 'foco identificado' : 'focos identificados'}`
+                : 'Sin coordenadas';
+          }
+
+          if (coordStatus) {
+            coordStatus.textContent =
+              visiblePuntos.length > 0
+                ? `Mostrando ${formatNumberEs(visibleCeldas.length)} ${visibleCeldas.length === 1 ? 'foco' : 'focos'} con ${formatNumberEs(visiblePuntos.length)} ${visiblePuntos.length === 1 ? 'empresa georreferenciada' : 'empresas georreferenciadas'}.`
+                : 'Sin empresas con coordenadas válidas para el filtro seleccionado.';
+          }
+        };
+
+        coordDeptSelect?.addEventListener('change', () => {
+          filterDept = coordDeptSelect.value;
+          updateCoordView();
         });
-      };
 
-      drawMap();
+        coordForm?.addEventListener('change', (ev) => {
+          const target = ev.target as HTMLInputElement | null;
+          if (target && target.name === 'capa') {
+            mode = target.value as CoordMapMode;
+            updateCoordView();
+          }
+        });
 
-      if (chartEl) {
-        const ordered = [...rows].sort((a, b) => b.empresas - a.empresas || a.departamento.localeCompare(b.departamento));
-        renderHorizontalBars(
-          chartEl,
-          ordered.map((d) => ({
-            label: d.departamento,
-            value: d.empresas,
-            color: d.empresas > 0 ? PALETTE.navy : PALETTE.mapEmpty,
-          })),
-          { ariaLabel: 'Empresas registradas en la muestra por departamento', marginLeft: 112 },
-        );
+        coordForm?.addEventListener('submit', (ev) => {
+          ev.preventDefault();
+        });
+
+        document.querySelectorAll<HTMLTableRowElement>('#coord-table-body tr').forEach((row) => {
+          row.addEventListener('click', () => {
+            const id = row.dataset.cellId;
+            if (!id) return;
+            const cell = cellById.get(id);
+            if (!cell) return;
+            selectedCellId = cell.id;
+            showFocusCell(cell, data.coberturaPorcentaje);
+            updateCoordView();
+          });
+        });
+
+        updateCoordView();
       }
     }
 

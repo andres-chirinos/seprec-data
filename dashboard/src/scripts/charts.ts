@@ -218,6 +218,7 @@ export interface DeptDatum {
   empresas: number;
   activas: number;
   pendientes: number;
+  georreferenciadas?: number;
   porcentaje: number;
 }
 
@@ -360,6 +361,332 @@ export function renderBoliviaChoropleth(
   if (activeFocusCode) {
     const nextFocused = Array.from(container.querySelectorAll<SVGElement>('[data-dept-code]')).find(
       (el) => el.getAttribute('data-dept-code') === activeFocusCode,
+    );
+    if (nextFocused && typeof nextFocused.focus === 'function') {
+      nextFocused.focus({ preventScroll: true });
+    }
+  }
+}
+
+export interface CoordCellDatum {
+  id: string;
+  latitud: number;
+  longitud: number;
+  codigoIne: string;
+  departamento: string;
+  municipio: string;
+  ubicacion: string;
+  empresas: number;
+  activas: number;
+  pendientes: number;
+  porcentaje: number;
+}
+
+export interface CoordPointDatum {
+  id: string;
+  razonSocial: string;
+  matricula: string;
+  tipo: string;
+  estado: string;
+  actualizacion: string;
+  codigoIne: string;
+  departamento: string;
+  municipio: string;
+  ubicacion: string;
+  latitud: number;
+  longitud: number;
+}
+
+export type CoordMapMode = 'concentracion' | 'agrupacion' | 'ubicaciones';
+
+const BOLIVIA_BOUNDS = {
+  latMin: -23.5,
+  latMax: -9.2,
+  lonMin: -70.2,
+  lonMax: -57.0,
+};
+
+function isValidBoliviaCoord(lat: number, lon: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lon) &&
+    lat >= BOLIVIA_BOUNDS.latMin &&
+    lat <= BOLIVIA_BOUNDS.latMax &&
+    lon >= BOLIVIA_BOUNDS.lonMin &&
+    lon <= BOLIVIA_BOUNDS.lonMax
+  );
+}
+
+function bindInteractiveDots<T>(
+  dots: NodeListOf<Element>,
+  items: T[],
+  getId: (item: T) => string,
+  getLabel: (item: T) => string,
+  onSelect: (item: T) => void,
+): void {
+  if (dots.length !== items.length) return;
+  dots.forEach((dot, idx) => {
+    const item = items[idx];
+    dot.setAttribute('data-cell-id', getId(item));
+    dot.setAttribute('tabindex', '0');
+    dot.setAttribute('role', 'button');
+    dot.setAttribute('aria-label', getLabel(item));
+    (dot as SVGElement).style.cursor = 'pointer';
+    dot.addEventListener('click', () => onSelect(item));
+    dot.addEventListener('keydown', (e: Event) => {
+      const ke = e as KeyboardEvent;
+      if (ke.key === 'Enter') {
+        ke.preventDefault();
+        onSelect(item);
+      } else if (ke.key === ' ') {
+        ke.preventDefault();
+      }
+    });
+    dot.addEventListener('keyup', (e: Event) => {
+      const ke = e as KeyboardEvent;
+      if (ke.key === ' ') {
+        onSelect(item);
+      }
+    });
+  });
+}
+
+export function renderBoliviaCoordinateMap(
+  container: HTMLElement,
+  celdas: CoordCellDatum[],
+  puntos: CoordPointDatum[],
+  options: {
+    mode: CoordMapMode;
+    filterDeptCode?: string;
+    selectedCellId?: string;
+    onSelectCell?: (cell: CoordCellDatum) => void;
+    onSelectPoint?: (point: CoordPointDatum) => void;
+    width?: number;
+    height?: number;
+  },
+): void {
+  const activeFocusId = container.contains(document.activeElement)
+    ? (document.activeElement as Element).getAttribute('data-cell-id')
+    : null;
+
+  const fc = boliviaGeoJson as unknown as {
+    type: 'FeatureCollection';
+    features: Array<{
+      type: 'Feature';
+      id: string;
+      properties: { codigo_ine: string; departamento: string; sigla: string; capital: string };
+      geometry: unknown;
+    }>;
+  };
+
+  const deptFilter = options.filterDeptCode?.trim() || '';
+  const filteredCeldas = celdas.filter(
+    (c) => isValidBoliviaCoord(c.latitud, c.longitud) && (!deptFilter || c.codigoIne === deptFilter),
+  );
+  const filteredPuntos = puntos.filter(
+    (p) => isValidBoliviaCoord(p.latitud, p.longitud) && (!deptFilter || p.codigoIne === deptFilter),
+  );
+
+  const maxEmp = Math.max(1, ...filteredCeldas.map((c) => c.empresas));
+  const radiusFor = (empresas: number): number => {
+    if (maxEmp <= 1) return 11;
+    return Math.round((8 + 16 * Math.sqrt(empresas / maxEmp)) * 10) / 10;
+  };
+
+  const centroids = fc.features.map((f) => {
+    const [lon, lat] = geoCentroid(f as unknown as GeoJSON.GeoPermissibleObjects);
+    return {
+      codigo: f.properties.codigo_ine,
+      sigla: f.properties.sigla,
+      lon,
+      lat,
+    };
+  });
+
+  const width = options.width ?? Math.max(320, Math.min(600, container.clientWidth || 540));
+  const height = options.height ?? Math.round(width * 0.96);
+
+  const marks: Plot.Markish[] = [
+    Plot.geo(fc.features, {
+      fill: (f: { properties: { codigo_ine: string } }) =>
+        deptFilter && f.properties.codigo_ine === deptFilter ? PALETTE.navySoft : '#F4F3EE',
+      stroke: (f: { properties: { codigo_ine: string } }) =>
+        deptFilter && f.properties.codigo_ine === deptFilter ? PALETTE.navy : '#CBC8BF',
+      strokeWidth: (f: { properties: { codigo_ine: string } }) =>
+        deptFilter && f.properties.codigo_ine === deptFilter ? 1.8 : 1.1,
+    }),
+    Plot.text(centroids, {
+      x: 'lon',
+      y: 'lat',
+      text: 'sigla',
+      fill: PALETTE.slate,
+      fontWeight: 500,
+      fontSize: 10,
+      opacity: 0.78,
+    }),
+  ];
+
+  const isCellLayer = options.mode === 'concentracion' || options.mode === 'agrupacion';
+
+  if (options.mode === 'concentracion' && filteredCeldas.length > 0) {
+    if (filteredCeldas.length >= 2) {
+      marks.push(
+        Plot.density(filteredCeldas, {
+          x: 'longitud',
+          y: 'latitud',
+          weight: 'empresas',
+          bandwidth: 26,
+          thresholds: 5,
+          fill: PALETTE.terracotta,
+          fillOpacity: 0.13,
+          stroke: PALETTE.terracotta,
+          strokeOpacity: 0.45,
+          strokeWidth: 0.9,
+          clip: true,
+        }),
+      );
+    } else {
+      // Single focus: avoid degenerate kernel contours while showing a crisp concentration halo.
+      marks.push(
+        Plot.dot(filteredCeldas, {
+          x: 'longitud',
+          y: 'latitud',
+          r: 26,
+          fill: PALETTE.terracotta,
+          fillOpacity: 0.11,
+          stroke: PALETTE.terracotta,
+          strokeOpacity: 0.35,
+          strokeWidth: 1,
+        }),
+      );
+    }
+
+    marks.push(
+      Plot.dot(filteredCeldas, {
+        x: 'longitud',
+        y: 'latitud',
+        r: (d: CoordCellDatum) => radiusFor(d.empresas),
+        fill: PALETTE.terracotta,
+        fillOpacity: 0.28,
+        stroke: (d: CoordCellDatum) =>
+          d.id === options.selectedCellId ? PALETTE.ink : PALETTE.terracotta,
+        strokeWidth: (d: CoordCellDatum) => (d.id === options.selectedCellId ? 2.2 : 1.4),
+      }),
+    );
+
+    if (filteredPuntos.length > 0) {
+      marks.push(
+        Plot.dot(filteredPuntos, {
+          x: 'longitud',
+          y: 'latitud',
+          r: 3.8,
+          fill: PALETTE.navy,
+          stroke: PALETTE.white,
+          strokeWidth: 1.3,
+        }),
+      );
+    }
+  } else if (options.mode === 'agrupacion' && filteredCeldas.length > 0) {
+    marks.push(
+      Plot.dot(filteredCeldas, {
+        x: 'longitud',
+        y: 'latitud',
+        r: (d: CoordCellDatum) => radiusFor(d.empresas) + 2,
+        fill: PALETTE.terracotta,
+        fillOpacity: 0.34,
+        stroke: (d: CoordCellDatum) =>
+          d.id === options.selectedCellId ? PALETTE.ink : PALETTE.terracotta,
+        strokeWidth: (d: CoordCellDatum) => (d.id === options.selectedCellId ? 2.2 : 1.5),
+      }),
+      Plot.text(filteredCeldas, {
+        x: 'longitud',
+        y: 'latitud',
+        text: (d: CoordCellDatum) => String(d.empresas),
+        fill: PALETTE.ink,
+        fontWeight: 700,
+        fontSize: 10.5,
+        dy: -16,
+      }),
+    );
+  } else if (options.mode === 'ubicaciones' && filteredPuntos.length > 0) {
+    marks.push(
+      Plot.dot(filteredPuntos, {
+        x: 'longitud',
+        y: 'latitud',
+        r: 5,
+        fill: (d: CoordPointDatum) => (d.estado === 'Activa' ? PALETTE.navy : PALETTE.ochre),
+        fillOpacity: 0.88,
+        stroke: PALETTE.white,
+        strokeWidth: 1.4,
+      }),
+    );
+  }
+
+  const plot = Plot.plot({
+    width,
+    height,
+    margin: 12,
+    ariaLabel: 'Mapa de concentración espacial y coordenadas de empresas en Bolivia',
+    projection: {
+      type: 'mercator',
+      domain: fc as unknown as GeoJSON.GeoPermissibleObjects,
+    },
+    style: {
+      background: 'transparent',
+      fontFamily: '"Inter", system-ui, sans-serif',
+      fontSize: '11px',
+    },
+    marks,
+  });
+
+  // Ensure overlays (labels, density contours, single halo, and inner dots on cell layer) never block clicks.
+  plot.querySelectorAll<SVGGElement>('g[aria-label="text"], g[aria-label="density"]').forEach((g) => {
+    g.style.pointerEvents = 'none';
+    g.setAttribute('aria-hidden', 'true');
+  });
+
+  const dotGroups = Array.from(plot.querySelectorAll<SVGGElement>('g[aria-label="dot"]'));
+  if (isCellLayer && options.onSelectCell && filteredCeldas.length > 0) {
+    // When mode === 'concentracion':
+    // - filteredCeldas.length === 1 -> [haloGroup, cellDotGroup, (optional pointDotGroup)]
+    // - filteredCeldas.length >= 2 -> [cellDotGroup, (optional pointDotGroup)]
+    // When mode === 'agrupacion': [cellDotGroup]
+    const cellGroupIdx = options.mode === 'concentracion' && filteredCeldas.length === 1 ? 1 : 0;
+    dotGroups.forEach((group, idx) => {
+      if (idx === cellGroupIdx) {
+        const circles = group.querySelectorAll('circle');
+        bindInteractiveDots(
+          circles,
+          filteredCeldas,
+          (c) => c.id,
+          (c) =>
+            `${c.ubicacion}: ${c.empresas} ${c.empresas === 1 ? 'empresa' : 'empresas'} (${c.porcentaje.toFixed(1).replace('.', ',')} %)`,
+          options.onSelectCell!,
+        );
+      } else {
+        group.style.pointerEvents = 'none';
+        group.setAttribute('aria-hidden', 'true');
+      }
+    });
+  } else if (options.mode === 'ubicaciones' && options.onSelectPoint && filteredPuntos.length > 0) {
+    const pointGroup = dotGroups[0];
+    if (pointGroup) {
+      const circles = pointGroup.querySelectorAll('circle');
+      bindInteractiveDots(
+        circles,
+        filteredPuntos,
+        (p) => `p-${p.id}`,
+        (p) => `${p.razonSocial}, ${p.ubicacion} (${p.estado})`,
+        options.onSelectPoint,
+      );
+    }
+  }
+
+  clearAndAppend(container, plot);
+
+  if (activeFocusId) {
+    const nextFocused = Array.from(container.querySelectorAll<SVGElement>('[data-cell-id]')).find(
+      (el) => el.getAttribute('data-cell-id') === activeFocusId,
     );
     if (nextFocused && typeof nextFocused.focus === 'function') {
       nextFocused.focus({ preventScroll: true });
