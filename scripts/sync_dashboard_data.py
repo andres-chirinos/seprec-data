@@ -25,6 +25,13 @@ DEFAULT_DATA_DIR = REPO_ROOT / "data" / "processed"
 DEFAULT_KNOWLEDGE_DIR = REPO_ROOT / "knowledge"
 DEFAULT_OUT_DIR = REPO_ROOT / "dashboard" / "public" / "data"
 
+BOLIVIA_LAT_MIN = -23.5
+BOLIVIA_LAT_MAX = -9.2
+BOLIVIA_LON_MIN = -70.2
+BOLIVIA_LON_MAX = -57.0
+COORD_GRID_STEP_DEG = 0.15
+MAX_PUBLIC_COORD_POINTS = 2500
+
 PII_COLUMN_RE = re.compile(
     r"(contact|telefono|celular|correo|email|mail|whatsapp|fax|tiene_telefono|tiene_correo|persona_natural)",
     re.IGNORECASE,
@@ -69,6 +76,7 @@ FREE_TEXT_JSON_KEYS = frozenset(
         "departamento",
         "provincia",
         "municipio",
+        "ubicacion",
         "capital",
         "sigla",
     }
@@ -273,6 +281,19 @@ def safe_float(val: Any) -> float | None:
         return num
     except (TypeError, ValueError, OverflowError):
         return None
+
+
+def parse_bolivia_coords(lat_raw: Any, lon_raw: Any) -> tuple[float, float] | None:
+    """Validate WGS84 coordinates strictly inside Bolivia bounds, rounded to 5 decimals."""
+    lat = safe_float(lat_raw)
+    lon = safe_float(lon_raw)
+    if lat is None or lon is None:
+        return None
+    if not (BOLIVIA_LAT_MIN <= lat <= BOLIVIA_LAT_MAX):
+        return None
+    if not (BOLIVIA_LON_MIN <= lon <= BOLIVIA_LON_MAX):
+        return None
+    return (round(lat, 5), round(lon, 5))
 
 
 def safe_pct(part: int, whole: int) -> float:
@@ -680,8 +701,8 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
         objeto = collapse_ws(row.get("objeto_social"))
         provincia = friendly_title(row.get("provincia_nombre", ""), {}, "")
         municipio = friendly_title(row.get("municipio_nombre", ""), {}, "")
-        lat = safe_float(row.get("latitud"))
-        lon = safe_float(row.get("longitud"))
+        coords = parse_bolivia_coords(row.get("latitud"), row.get("longitud"))
+        lat, lon = coords if coords is not None else (None, None)
 
         empresas.append(
             {
@@ -720,6 +741,8 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
                 depto_name,
                 provincia,
                 municipio,
+                "" if lat is None else f"{lat:.5f}",
+                "" if lon is None else f"{lon:.5f}",
             ]
         )
 
@@ -728,7 +751,8 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
     # 6. Territorio (all 9 departments joined with observed empresa counts)
     total_emp = len(empresas)
     depto_counts: dict[str, dict[str, int]] = {
-        code: {"empresas": 0, "activas": 0, "pendientes": 0} for code in sorted(depto_lookup)
+        code: {"empresas": 0, "activas": 0, "pendientes": 0, "georreferenciadas": 0}
+        for code in sorted(depto_lookup)
     }
     for emp in empresas:
         c = emp["codigoIne"]
@@ -738,6 +762,8 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
                 depto_counts[c]["activas"] += 1
             elif emp["estado"] == "Pendiente":
                 depto_counts[c]["pendientes"] += 1
+            if emp["latitud"] is not None and emp["longitud"] is not None:
+                depto_counts[c]["georreferenciadas"] += 1
 
     territorio: list[dict[str, Any]] = []
     for code in sorted(depto_lookup):
@@ -754,9 +780,117 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
                 "empresas": cnt["empresas"],
                 "activas": cnt["activas"],
                 "pendientes": cnt["pendientes"],
+                "georreferenciadas": cnt["georreferenciadas"],
                 "porcentaje": safe_pct(cnt["empresas"], total_emp),
             }
         )
+
+    # 6b. Spatial concentration cells and sanitized coordinate points (coordenadas.json)
+    georref_empresas = [
+        e for e in empresas if e["latitud"] is not None and e["longitud"] is not None
+    ]
+    total_georref = len(georref_empresas)
+
+    cell_buckets: dict[tuple[int, int], dict[str, Any]] = {}
+    for emp in georref_empresas:
+        lat_val = float(emp["latitud"])
+        lon_val = float(emp["longitud"])
+        key = (round(lat_val / COORD_GRID_STEP_DEG), round(lon_val / COORD_GRID_STEP_DEG))
+        bucket = cell_buckets.get(key)
+        if bucket is None:
+            bucket = {
+                "sum_lat": 0.0,
+                "sum_lon": 0.0,
+                "count": 0,
+                "activas": 0,
+                "pendientes": 0,
+                "codigos": {},
+                "deptos": {},
+                "munis": {},
+            }
+            cell_buckets[key] = bucket
+        bucket["sum_lat"] += lat_val
+        bucket["sum_lon"] += lon_val
+        bucket["count"] += 1
+        if emp["estado"] == "Activa":
+            bucket["activas"] += 1
+        elif emp["estado"] == "Pendiente":
+            bucket["pendientes"] += 1
+        if emp["codigoIne"]:
+            bucket["codigos"][emp["codigoIne"]] = bucket["codigos"].get(emp["codigoIne"], 0) + 1
+        if emp["departamento"]:
+            bucket["deptos"][emp["departamento"]] = bucket["deptos"].get(emp["departamento"], 0) + 1
+        if emp["municipio"]:
+            bucket["munis"][emp["municipio"]] = bucket["munis"].get(emp["municipio"], 0) + 1
+
+    def _top_key(counts: dict[str, int], fallback: str = "") -> str:
+        if not counts:
+            return fallback
+        return min(counts.items(), key=lambda kv: (-kv[1], kv[0]))[0]
+
+    celdas: list[dict[str, Any]] = []
+    for bucket in cell_buckets.values():
+        cnt_val = bucket["count"]
+        code_top = _top_key(bucket["codigos"], "")
+        depto_top = _top_key(bucket["deptos"], "Sin departamento")
+        muni_top = _top_key(bucket["munis"], "")
+        if muni_top and muni_top.lower() != depto_top.lower():
+            ubicacion = f"{muni_top}, {depto_top}"
+        else:
+            ubicacion = muni_top or depto_top
+        celdas.append(
+            {
+                "id": "",
+                "latitud": round(bucket["sum_lat"] / cnt_val, 5),
+                "longitud": round(bucket["sum_lon"] / cnt_val, 5),
+                "codigoIne": code_top,
+                "departamento": depto_top,
+                "municipio": muni_top,
+                "ubicacion": ubicacion,
+                "empresas": cnt_val,
+                "activas": bucket["activas"],
+                "pendientes": bucket["pendientes"],
+                "porcentaje": safe_pct(cnt_val, total_georref),
+            }
+        )
+    celdas.sort(key=lambda c: (-c["empresas"], c["departamento"], c["ubicacion"]))
+    for idx, cell in enumerate(celdas, start=1):
+        cell["id"] = f"z{idx}"
+
+    puntos: list[dict[str, Any]] = []
+    for emp in georref_empresas[:MAX_PUBLIC_COORD_POINTS]:
+        depto_p = emp["departamento"] or "Sin departamento"
+        muni_p = emp["municipio"]
+        if muni_p and muni_p.lower() != depto_p.lower():
+            ubicacion_p = f"{muni_p}, {depto_p}"
+        else:
+            ubicacion_p = muni_p or depto_p
+        puntos.append(
+            {
+                "id": emp["id"],
+                "razonSocial": emp["razonSocial"],
+                "matricula": emp["matricula"] or emp["matriculaAnterior"],
+                "tipo": emp["tipo"],
+                "estado": emp["estado"],
+                "actualizacion": emp["actualizacion"],
+                "codigoIne": emp["codigoIne"],
+                "departamento": depto_p,
+                "municipio": muni_p,
+                "ubicacion": ubicacion_p,
+                "latitud": emp["latitud"],
+                "longitud": emp["longitud"],
+            }
+        )
+
+    coordenadas_payload: dict[str, Any] = {
+        "totalEmpresas": total_emp,
+        "totalGeorreferenciadas": total_georref,
+        "sinCoordenadas": total_emp - total_georref,
+        "coberturaPorcentaje": safe_pct(total_georref, total_emp),
+        "zonasConcentracion": len(celdas),
+        "celdas": celdas,
+        "puntos": puntos,
+    }
 
     # 7. Resumen aggregates (strictly honest, zero NaN/Infinity/null math)
     sem_counts: dict[str, int] = {}
@@ -913,6 +1047,8 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
             "empresasPendientes": estado_counts.get("Pendiente", 0),
             "empresasRenovadas": act_counts.get("Renovada", 0),
             "empresasNoRenovadas": act_counts.get("No renovada", 0),
+            "empresasGeorreferenciadas": total_georref,
+            "zonasConcentracion": len(celdas),
         },
         "referenciaPortal": {
             "publicacionesTotales": safe_int(baseline.get("total_all_publications"), 0),
@@ -961,6 +1097,8 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
         "Departamento",
         "Provincia",
         "Municipio",
+        "Latitud",
+        "Longitud",
     ]
     cat_headers = ["Código de categoría", "Categoría", "Código", "Subtipo"]
     ara_headers = ["Categoría", "Subtipo", "Monto", "Moneda"]
@@ -1050,6 +1188,7 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
         ("aranceles.json", aranceles),
         ("empresas.json", empresas),
         ("territorio.json", territorio),
+        ("coordenadas.json", coordenadas_payload),
         ("datasets.json", datasets_manifest),
     ]:
         assert_no_banned_jargon(payload, label)
@@ -1092,6 +1231,7 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
         "aranceles": len(aranceles),
         "detalle": len(det_rows),
         "territorio": len(territorio),
+        "coordenadas": total_georref,
         "datasets": len(datasets_manifest),
     }
 

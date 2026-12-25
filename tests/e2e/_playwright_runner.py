@@ -321,6 +321,51 @@ def run_all_checks(
                             page.wait_for_timeout(150)
                             filter_tested = True
 
+            # PW-11 Coordinate concentration map checks on /seprec-data/territorio/
+            page.goto(origin_root + "/seprec-data/territorio/", wait_until="networkidle", timeout=30_000)
+            page.wait_for_timeout(250)
+            coord_svg = page.locator("#bolivia-coords-map svg")
+            coord_check: dict[str, Any] = {
+                "svg_present": coord_svg.count() > 0,
+                "svg_nan_hits": [],
+                "layers_checked": {},
+                "dept_filter_status": "",
+                "dept_filter_empty_ok": False,
+            }
+            if coord_svg.count() > 0:
+                svg_markup = coord_svg.first.evaluate("el => el.outerHTML")
+                coord_check["svg_nan_hits"] = re.findall(r"\b(?:NaN|Infinity|-Infinity)\b", svg_markup)
+                for layer_val in ("agrupacion", "ubicaciones", "concentracion"):
+                    radio = page.locator(f"input[name='capa'][value='{layer_val}']")
+                    if radio.count() > 0:
+                        radio.check()
+                        page.wait_for_timeout(150)
+                        layer_svg = page.locator("#bolivia-coords-map svg")
+                        markup = layer_svg.first.evaluate("el => el.outerHTML") if layer_svg.count() > 0 else ""
+                        dots = layer_svg.first.locator("g[aria-label='dot'] circle").count() if layer_svg.count() > 0 else 0
+                        coord_check["layers_checked"][layer_val] = {
+                            "svg_ok": layer_svg.count() > 0 and not re.search(r"\b(?:NaN|Infinity|-Infinity)\b", markup),
+                            "circle_count": dots,
+                        }
+                # Check department filter empty state (e.g. Beni = "08" has 0 sample rows) and reset
+                dept_sel = page.locator("#coord-depto")
+                if dept_sel.count() > 0:
+                    dept_sel.select_option("08")
+                    page.wait_for_timeout(150)
+                    status_txt = page.locator("#coord-status").inner_text() if page.locator("#coord-status").count() > 0 else ""
+                    coord_check["dept_filter_status"] = status_txt
+                    coord_check["dept_filter_empty_ok"] = "Sin empresas con coordenadas" in status_txt
+                    dept_sel.select_option("")
+                    page.wait_for_timeout(150)
+                # Verify rendered page jargon remained clean after switching layers
+                after_audit = _audit_titles_and_jargon(page)
+                after_jargon = sorted({m.group(0) for m in BANNED_JARGON_RE.finditer(after_audit["innerText"])})
+                if after_jargon:
+                    results["pw05_jargon_violations"].append(
+                        {"route": "/seprec-data/territorio/ (coord layers)", "hits": after_jargon}
+                    )
+            results["pw11_coord_map"] = coord_check
+
             results["pw08_interactions"].update(
                 {
                     "dialog_tested": dialog_tested,
