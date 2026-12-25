@@ -71,9 +71,18 @@ def _validate_http_options(
 
 
 def _normalize_base_url(raw_url: str) -> str:
-    if any(ord(ch) < 32 or 0x7F <= ord(ch) <= 0x9F for ch in raw_url):
+    if any(
+        ord(ch) < 32 or 0x7F <= ord(ch) <= 0x9F or ch in ("\u2028", "\u2029", "\xa0")
+        for ch in raw_url
+    ):
         raise click.BadParameter(
             "must be a valid http(s) URL without control characters.",
+            param_hint="--base-url",
+        )
+    lower_raw = raw_url.lower()
+    if "\\" in raw_url or any(seq in lower_raw for seq in ("%2e", "%0d", "%0a")):
+        raise click.BadParameter(
+            "must not contain backslashes or percent-encoded traversal/control sequences.",
             param_hint="--base-url",
         )
     cleaned = raw_url.strip()
@@ -84,10 +93,17 @@ def _normalize_base_url(raw_url: str) -> str:
             "must be an http:// or https:// base URL without credentials, query, params, or fragment.",
             param_hint="--base-url",
         )
-    parsed = urlparse(cleaned)
+    try:
+        parsed = urlparse(cleaned)
+        hostname = parsed.hostname
+    except ValueError as exc:
+        raise click.BadParameter(
+            "must be a valid http:// or https:// base URL.",
+            param_hint="--base-url",
+        ) from exc
     if (
         parsed.scheme not in ("http", "https")
-        or not parsed.hostname
+        or not hostname
         or parsed.query
         or parsed.params
         or parsed.fragment
@@ -98,6 +114,8 @@ def _normalize_base_url(raw_url: str) -> str:
             "must be an http:// or https:// base URL without credentials, query, params, or fragment.",
             param_hint="--base-url",
         )
+    if parsed.netloc.endswith(":"):
+        raise click.BadParameter("must contain a valid port number.", param_hint="--base-url")
     try:
         port = parsed.port
     except ValueError as exc:
@@ -106,7 +124,7 @@ def _normalize_base_url(raw_url: str) -> str:
         raise click.BadParameter("must contain a valid port number.", param_hint="--base-url")
     if ".." in parsed.path.split("/"):
         raise click.BadParameter("must not contain '..' path segments.", param_hint="--base-url")
-    if parsed.scheme == "http" and parsed.hostname.lower() not in {"localhost", "127.0.0.1", "::1"}:
+    if parsed.scheme == "http" and hostname.lower() not in {"localhost", "127.0.0.1", "::1"}:
         raise click.BadParameter(
             "plaintext http:// is only allowed for loopback hosts (localhost, 127.0.0.1, ::1); use https://.",
             param_hint="--base-url",
