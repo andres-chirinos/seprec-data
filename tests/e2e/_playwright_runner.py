@@ -347,14 +347,30 @@ def run_all_checks(
                             "svg_ok": layer_svg.count() > 0 and not re.search(r"\b(?:NaN|Infinity|-Infinity)\b", markup),
                             "circle_count": dots,
                         }
-                # Check department filter empty state (e.g. Beni = "08" has 0 sample rows) and reset
+                # Check department filter (Beni = "08") updates status cleanly (empty or real subset)
                 dept_sel = page.locator("#coord-depto")
                 if dept_sel.count() > 0:
+                    unfiltered_status = (
+                        page.locator("#coord-status").inner_text()
+                        if page.locator("#coord-status").count() > 0
+                        else ""
+                    )
                     dept_sel.select_option("08")
                     page.wait_for_timeout(150)
-                    status_txt = page.locator("#coord-status").inner_text() if page.locator("#coord-status").count() > 0 else ""
+                    status_txt = (
+                        page.locator("#coord-status").inner_text()
+                        if page.locator("#coord-status").count() > 0
+                        else ""
+                    )
                     coord_check["dept_filter_status"] = status_txt
-                    coord_check["dept_filter_empty_ok"] = "Sin empresas con coordenadas" in status_txt
+                    coord_check["dept_filter_empty_ok"] = (
+                        "Sin empresas con coordenadas" in status_txt
+                        or (
+                            "Mostrando " in status_txt
+                            and "georreferenciada" in status_txt
+                            and status_txt != unfiltered_status
+                        )
+                    )
                     dept_sel.select_option("")
                     page.wait_for_timeout(150)
                 # Verify rendered page jargon remained clean after switching layers

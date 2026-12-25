@@ -24,7 +24,7 @@ x-odkn:
   coverage:
     temporal:
       start: "2017-06-14"
-      end: "2026-12-24"
+      end: "2026-12-25"
       accrual_periodicity: "P6M"
   metadata:
     - standard: datapackage/2.0
@@ -38,13 +38,13 @@ x-odkn:
       format: json
   distributions:
     - ref: "https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/gaceta_publicaciones.csv"
-      sha256: "14bff1bb9665926087c81610090500b3b472b7575e59f42117d963de4554dff5"
-      byte_size: 934
+      sha256: "bb7dca164cf9ac84d1b707978713c396968273cc6be5e8ef22e6974472949045"
+      byte_size: 4255
       media_type: text/csv
       format: csv
     - ref: "https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/gaceta_publicaciones.parquet"
-      sha256: "8c1d12ae38da8b95620c4045782d7609f8624c9f4475683845e6b5f8d1f4cf3f"
-      byte_size: 5721
+      sha256: "dd9d31865b20e626643dbea82a81e55aa0ce7530d16509087f420d4487a45352"
+      byte_size: 6837
       media_type: application/vnd.apache.parquet
       format: parquet
   lineage:
@@ -63,7 +63,7 @@ Almacena las publicaciones comerciales obtenidas de [API de la Gaceta Electróni
 
 ## Cobertura y estado actual
 
-La muestra materializada contiene únicamente las dos filas literales verificadas en `task-34` (`id=233224`, `2026-12-24`, y `id=39241`, `2017-06-14`), marcadas con `SIN_SUBTIPO` conforme a la regla [Clasificación explícita `SIN_SUBTIPO`](../rules/clasificacion_sin_subtipo.md). El universo reportado por la API (`233,054` publicaciones totales; `14,175` en `2026-H2`) y el bloqueo `HTTP 403` (`cf-mitigated: challenge`) de la sonda M1 constan en `reconciliation_report.json`[^reporte-reconciliacion].
+La muestra materializada contiene 11 filas literales verificadas (`id=233230`..`233218` del `2026-12-24`/`2026-12-25` e `id=39241` del `2017-06-14`), marcadas con `SIN_SUBTIPO` conforme a la regla [Clasificación explícita `SIN_SUBTIPO`](../rules/clasificacion_sin_subtipo.md) al provenir de consultas generales sin filtro de categoría ni subtipo. El universo reportado por la API (`233,061` publicaciones totales; `95,721` en `INSTRUMENTOS`, `127,485` en `CONVOCATORIAS Y AVISOS`, `9,402` en `MEMORIAS`, `453` en `BALANCES`; `14,175` en `2026-H2`) y el bloqueo `HTTP 403` (`cf-mitigated: challenge`) constan en `reconciliation_report.json`[^reporte-reconciliacion].
 
 ## Privacidad
 

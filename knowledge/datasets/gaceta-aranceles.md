@@ -1,7 +1,7 @@
 ---
 type: Dataset
 title: "Aranceles de Publicación de la Gaceta"
-description: "Esquema tarifario oficial de publicaciones mercantiles de la Gaceta Electrónica de Comercio (actualmente sin filas por bloqueo Cloudflare)."
+description: "Tarifario oficial de publicaciones mercantiles de la Gaceta Electrónica de Comercio (2 tarifas literales capturadas en INSTRUMENTOS)."
 resource: "https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/gaceta_aranceles.csv"
 tags:
   - dataset
@@ -32,13 +32,13 @@ x-odkn:
       format: json
   distributions:
     - ref: "https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/gaceta_aranceles.csv"
-      sha256: "916245809ffa364758ea3eef0f629641de71823410c9866e3dc895d3c1a89ca9"
-      byte_size: 72
+      sha256: "5406d89304c55cff307340bc2475e37f4c1be56ed6ded936fea187e9ad50959b"
+      byte_size: 334
       media_type: text/csv
       format: csv
     - ref: "https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/gaceta_aranceles.parquet"
-      sha256: "6007f30ff44538ab9c028f2c36a69f99183f5eb3a35926599b7e4d2777048692"
-      byte_size: 1016
+      sha256: "51ee070c312c52fcb0e268f28c50beb79376ca245568c9210a49e68a6128dfcb"
+      byte_size: 2083
       media_type: application/vnd.apache.parquet
       format: parquet
   lineage:
@@ -50,7 +50,7 @@ x-odkn:
 
 Esquema contractual para las tarifas devueltas por `GET /publicaciones/aranceles/lista?limite=50`[^api-gaceta]. La especificación física de columnas reside en [`gaceta_aranceles.schema.json`](gaceta_aranceles.schema.json) y [`datapackage.yaml`](datapackage.yaml).
 
-El archivo materializado en `data/processed/` contiene **0 filas de datos** (solo cabecera) porque el endpoint devolvió respuesta vacía/bloqueada en `task-34` y la sonda M1 recibió `HTTP 403` (`cf-mitigated: challenge`) antes de llegar a este recurso.[^reporte-reconciliacion] No contiene datos personales (`has_personal_data: false`).
+El archivo materializado en `data/processed/` contiene **2 tarifas oficiales literales** (`192.00 BOB` para `Aumento de Capital Social` y para `Constitución de Sociedad Comercial S.A., Sociedad en Comandita por Acciones Constituidas por Acto Único o por Suscripción Pública de Acciones` dentro de `INSTRUMENTOS`) capturadas el `2026-12-25` antes del bloqueo `HTTP 403` (`cf-mitigated: challenge`).[^reporte-reconciliacion] No contiene datos personales (`has_personal_data: false`).
 
 [^api-gaceta]: Descriptor del servicio `services/gaceta-comercio-api.md`.
 [^reporte-reconciliacion]: Auditoría de pendientes en `data/processed/reconciliation_report.json`.

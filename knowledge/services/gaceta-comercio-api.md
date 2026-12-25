@@ -24,7 +24,7 @@ x-odkn:
   contracts:
     - standard: openapi/3.1.0
       path: /services/gaceta-comercio-api.openapi.yaml
-      sha256: "2afedad049b49f35ee635dccecf2ba65fc8f8d1529ddf6093176afdb5df0092a"
+      sha256: "3d1ebba397b2fa40983081d86bebe9db1f77ba0b3349420953485829a799b028"
       format: yaml
   relations:
     - predicate: skos:related
@@ -42,8 +42,8 @@ El servicio respalda el portal oficial [Gaceta Electrónica de Comercio](https:/
 ## Operación y límites observados
 
 - **Cabecera requerida:** `Origin: https://gacetadecomercio.gob.bo`.
-- **Paginación y rangos:** `POST /publicaciones` acepta `limite` entre `10` y `100` y `fecha: "5"` con `fechaInicial`/`fechaFinal` en `YYYY-MM-DD`. El universo observado en `task-34` alcanzó `233,054` publicaciones desde `2017-06-14` (`15,400` entre `2026-06-24` y `2026-12-24`; `14,175` en `2026-H2`).
-- **Catálogos sin subcatálogo:** `POST /publicaciones/catalogos/lista` puede devolver `HTTP 204` o cuerpo vacío para `"3"` (`MEMORIAS`) y `"4"` (`BALANCES`), lo cual se trata sin error.
+- **Paginación, códigos HTTP y rangos:** `POST /publicaciones` y `POST /publicaciones/catalogos/lista` responden `HTTP 201` (o `200`), mientras los endpoints `GET` responden `HTTP 200`. `POST /publicaciones` acepta `limite` entre `10` y `100` y `fecha: "5"` con `fechaInicial`/`fechaFinal` en `YYYY-MM-DD`. El universo observado el `2026-12-25` alcanzó `233,061` publicaciones desde `2017-06-14` (`95,721` en `INSTRUMENTOS`, `127,485` en `CONVOCATORIAS Y AVISOS`, `9,402` en `MEMORIAS` y `453` en `BALANCES`; `15,400` entre `2026-06-24` y `2026-12-24`; `14,175` en `2026-H2`).
+- **Catálogos paramétricos:** `"1"` (`INSTRUMENTOS`) reporta `13` subtipos (`3` capturados), `"2"` (`CONVOCATORIAS Y AVISOS`) reporta `9` (`3` capturados), `"3"` (`MEMORIAS`) reporta `1` (`3000`, completo) y `"4"` (`BALANCES`) reporta `1` (`4000`, completo). El extractor continúa tolerando `HTTP 204` o cuerpo vacío sin error.
 - **Protección perimetral (`fail-closed`):** ante `HTTP 403` (`cf-mitigated: challenge` / Turnstile) o `HTTP 429`, el extractor detiene la ejecución guardando checkpoint y sale con código `42` (registrado en `reconciliation_report.json`[^reporte-reconciliacion]). No se intenta evadir retos ni CAPTCHAs.
 
 [^portal-gaceta]: Portal web público de la Gaceta Electrónica de Comercio (`https://gacetadecomercio.gob.bo/`).

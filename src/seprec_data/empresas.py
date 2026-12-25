@@ -346,6 +346,156 @@ def load_empresa_sample_file(path: Path) -> list[dict[str, Any]]:
     ]
 
 
+GH_PAGES_GEO_SOURCE = "gh-pages:f281f5100f1782d8ecfd37763bf23bae65506099:data/empresas_geo.json"
+GH_PAGES_SAMPLE_SOURCE = "gh-pages:f281f5100f1782d8ecfd37763bf23bae65506099:data/empresas_sample.json"
+_ESTADO_MATRICULA_ID_MAP = {
+    "MATRICULA RENOVADA": "16",
+    "MATRICULA NO RENOVADA": "17",
+}
+_TIPO_UE_ID_MAP = {
+    "EMPRESA UNIPERSONAL": "18",
+}
+
+
+def load_gh_pages_empresas_files(
+    geo_path: Path | None = None,
+    sample_path: Path | None = None,
+    *,
+    reserved_matriculas: set[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Normalize real SEPREC company snapshots from the repo's gh-pages branch without guessing IDs."""
+    geo_items: list[Mapping[str, Any]] = []
+    if geo_path is not None and Path(geo_path).is_file():
+        loaded = json.loads(Path(geo_path).read_text(encoding="utf-8"))
+        if isinstance(loaded, list):
+            geo_items = [it for it in loaded if isinstance(it, Mapping)]
+
+    sample_items: list[Mapping[str, Any]] = []
+    if sample_path is not None and Path(sample_path).is_file():
+        loaded = json.loads(Path(sample_path).read_text(encoding="utf-8"))
+        if isinstance(loaded, list):
+            sample_items = [it for it in loaded if isinstance(it, Mapping)]
+
+    # Build unambiguous 1:1 lookup (normalized nombre, department) -> matricula from empresas_sample.
+    key_counts: dict[tuple[str, str], set[str]] = {}
+    for item in sample_items:
+        nombre = normalize_whitespace(item.get("nombre"))
+        depto_raw = normalize_whitespace(item.get("departamento"))
+        mat = preserve_code_str(item.get("matricula"))
+        if not nombre or not depto_raw or not mat:
+            continue
+        key = (_strip_accents_upper(nombre), _strip_accents_upper(depto_raw))
+        key_counts.setdefault(key, set()).add(mat)
+
+    unique_mat_lookup: dict[tuple[str, str], str] = {
+        k: next(iter(mats)) for k, mats in key_counts.items() if len(mats) == 1
+    }
+
+    rows: list[dict[str, Any]] = []
+    assigned_mats: set[str] = set(reserved_matriculas or ())
+
+    for item in geo_items:
+        rec_id = preserve_code_str(item.get("id"))
+        if rec_id is None:
+            continue
+        nombre = normalize_whitespace(item.get("nombre"))
+        depto_raw = normalize_whitespace(item.get("departamento"))
+        est_mat = normalize_whitespace(item.get("estado_matricula"))
+        tipo_ue = normalize_whitespace(item.get("tipo_ue"))
+        est_mat_key = _strip_accents_upper(est_mat) if est_mat else ""
+        tipo_key = _strip_accents_upper(tipo_ue) if tipo_ue else ""
+
+        matched_mat: str | None = None
+        if nombre and depto_raw:
+            matched_mat = unique_mat_lookup.get(
+                (_strip_accents_upper(nombre), _strip_accents_upper(depto_raw))
+            )
+            if matched_mat is not None:
+                assigned_mats.add(matched_mat)
+
+        rows.append(
+            {
+                "id": rec_id,
+                "id_establecimiento": rec_id,
+                "estado": normalize_whitespace(item.get("estado")),
+                "nit": None,
+                "matricula": matched_mat,
+                "matricula_anterior": None,
+                "razon_social": nombre,
+                "id_estado_actualizacion": _ESTADO_MATRICULA_ID_MAP.get(est_mat_key),
+                "codigo_estado_actualizacion": None,
+                "nombre_estado_actualizacion": est_mat,
+                "id_tipo_unidad_economica": _TIPO_UE_ID_MAP.get(tipo_key),
+                "codigo_tipo_unidad_economica": None,
+                "nombre_tipo_unidad_economica": tipo_ue,
+                "mes_cierre_gestion": None,
+                "ultimo_anio_actualizacion": None,
+                "objeto_social": None,
+                "id_direccion": None,
+                "id_direccion_departamento": None,
+                "codigo_direccion_departamento": None,
+                "nombre_direccion_departamento": depto_raw,
+                "ine_dpa_codigo": map_departamento_ine(dept_name=depto_raw),
+                "provincia_nombre": None,
+                "municipio_nombre": normalize_whitespace(item.get("municipio")),
+                "latitud": preserve_code_str(item.get("lat")),
+                "longitud": preserve_code_str(item.get("lon")),
+                "es_persona_natural_pii": _is_sole_proprietorship(tipo_ue),
+                "tiene_telefono": None,
+                "tiene_correo": None,
+                "fuente_captura": GH_PAGES_GEO_SOURCE,
+            }
+        )
+
+    for item in sample_items:
+        mat = preserve_code_str(item.get("matricula"))
+        if not mat or mat in assigned_mats:
+            continue
+        assigned_mats.add(mat)
+        nombre = normalize_whitespace(item.get("nombre"))
+        depto_raw = normalize_whitespace(item.get("departamento"))
+        est_mat = normalize_whitespace(item.get("estado_matricula"))
+        tipo_ue = normalize_whitespace(item.get("tipo_ue"))
+        est_mat_key = _strip_accents_upper(est_mat) if est_mat else ""
+        tipo_key = _strip_accents_upper(tipo_ue) if tipo_ue else ""
+
+        rows.append(
+            {
+                "id": f"MAT-{mat}",
+                "id_establecimiento": f"MAT-{mat}",
+                "estado": normalize_whitespace(item.get("estado")),
+                "nit": None,
+                "matricula": mat,
+                "matricula_anterior": None,
+                "razon_social": nombre,
+                "id_estado_actualizacion": _ESTADO_MATRICULA_ID_MAP.get(est_mat_key),
+                "codigo_estado_actualizacion": None,
+                "nombre_estado_actualizacion": est_mat,
+                "id_tipo_unidad_economica": _TIPO_UE_ID_MAP.get(tipo_key),
+                "codigo_tipo_unidad_economica": None,
+                "nombre_tipo_unidad_economica": tipo_ue,
+                "mes_cierre_gestion": None,
+                "ultimo_anio_actualizacion": None,
+                "objeto_social": None,
+                "id_direccion": None,
+                "id_direccion_departamento": None,
+                "codigo_direccion_departamento": None,
+                "nombre_direccion_departamento": depto_raw,
+                "ine_dpa_codigo": map_departamento_ine(dept_name=depto_raw),
+                "provincia_nombre": None,
+                "municipio_nombre": None,
+                "latitud": None,
+                "longitud": None,
+                "es_persona_natural_pii": _is_sole_proprietorship(tipo_ue),
+                "tiene_telefono": None,
+                "tiene_correo": None,
+                "fuente_captura": GH_PAGES_SAMPLE_SOURCE,
+            }
+        )
+
+    return rows
+
+
 def extract_embedded_analisis_sample(notebook_path: Path) -> list[dict[str, Any]]:
     """Safely extract verified embedded sample dict(s) from notebook/analisis_seprec.ipynb outputs."""
     nb_path = Path(notebook_path)

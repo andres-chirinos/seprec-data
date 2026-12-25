@@ -7,7 +7,7 @@ import binascii
 import hashlib
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -247,6 +247,203 @@ VERIFIED_TASK34_DETAIL_233224: dict[str, Any] = {
     "fuente_captura": "task_34_verified_sample",
 }
 
+# Verbatim observed API captures from 2026-12-25 live probes (before Cloudflare HTTP 403).
+VERIFIED_LIVE_2026_12_25_TOTALS: dict[str, Any] = {
+    "source": "api_live_2026_12_25",
+    "total_all_publications": 233061,
+    "range_2026_06_24_to_2026_12_24": 15400,
+    "range_2026_07_01_to_2026_12_31": 14175,
+    "categoria_1_total_pubs": 95721,
+    "categoria_1_2026_h2_plus_30d": 8573,
+    "categoria_1_catalog_items_reported": 13,
+    "categoria_1_catalog_items_captured": 3,
+    "categoria_2_total_pubs": 127485,
+    "categoria_2_2026_h2_plus_30d": 8051,
+    "categoria_2_catalog_items_reported": 9,
+    "categoria_2_catalog_items_captured": 3,
+    "categoria_3_total_pubs": 9402,
+    "categoria_3_2026_h2_plus_30d": 856,
+    "categoria_3_catalog_items_reported": 1,
+    "categoria_3_catalog_items_captured": 1,
+    "categoria_4_total_pubs": 453,
+    "categoria_4_2026_h2_plus_30d": 22,
+    "categoria_4_catalog_items_reported": 1,
+    "categoria_4_catalog_items_captured": 1,
+    "aranceles_captured": 2,
+    "api_limit_min": 10,
+    "api_limit_max": 100,
+}
+
+VERIFIED_LIVE_2026_12_25_PUBLICACIONES_RAW: tuple[dict[str, Any], ...] = (
+    {
+        "id": "233230",
+        "codigo": "128267/2026",
+        "titulo": "PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD AGRO PIRAJU S.A.",
+        "resumen": "PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD AGRO PIRAJU S.A.  PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD: AGRO PIRAJU S.A.",
+        "fechaPublicacion": "2026-12-25T14:12:02.000Z",
+        "empresa": {
+            "matricula": "370289028",
+            "matriculaAnterior": "00402030",
+            "razonSocial": "AGRO PIRAJU S.A.",
+        },
+        "fechaPublicacionFormato": "2026/12/25",
+    },
+    {
+        "id": "233229",
+        "codigo": "128263/2026",
+        "titulo": "PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD INVERSIONES AGRO FIDES S.A.",
+        "resumen": "PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD INVERSIONES AGRO FIDES S.A.  PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD: INVERSIONES AGRO FIDES S.A.",
+        "fechaPublicacion": "2026-12-25T14:10:47.000Z",
+        "empresa": {
+            "matricula": "481068025",
+            "matriculaAnterior": None,
+            "razonSocial": "INVERSIONES AGRO FIDES S.A.",
+        },
+        "fechaPublicacionFormato": "2026/12/25",
+    },
+    {
+        "id": "233228",
+        "codigo": "128259/2026",
+        "titulo": "PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD AGRO LOWLAND S.A.",
+        "resumen": "PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD AGRO LOWLAND S.A.  PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD: AGRO LOWLAND S.A.",
+        "fechaPublicacion": "2026-12-25T13:53:09.000Z",
+        "empresa": {
+            "matricula": "503277027",
+            "matriculaAnterior": None,
+            "razonSocial": "AGRO LOWLAND S.A.",
+        },
+        "fechaPublicacionFormato": "2026/12/25",
+    },
+    {
+        "id": "233227",
+        "codigo": "128257/2026",
+        "titulo": "PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD AGRO ANAIAK  S.A.",
+        "resumen": "PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD AGRO ANAIAK  S.A.  PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD: AGRO ANAIAK  S.A.",
+        "fechaPublicacion": "2026-12-25T13:51:49.000Z",
+        "empresa": {
+            "matricula": "475263029",
+            "matriculaAnterior": None,
+            "razonSocial": "AGRO ANAIAK  S.A.",
+        },
+        "fechaPublicacionFormato": "2026/12/25",
+    },
+    {
+        "id": "233226",
+        "codigo": "128255/2026",
+        "titulo": "PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD AGRO DEMETER  S.A.",
+        "resumen": "PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD AGRO DEMETER  S.A.  PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD: AGRO DEMETER  S.A.",
+        "fechaPublicacion": "2026-12-25T13:47:43.000Z",
+        "empresa": {
+            "matricula": "475369028",
+            "matriculaAnterior": None,
+            "razonSocial": "AGRO DEMETER  S.A.",
+        },
+        "fechaPublicacionFormato": "2026/12/25",
+    },
+    {
+        "id": "233225",
+        "codigo": "128253/2026",
+        "titulo": "PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD AGRO JAKU S.A.",
+        "resumen": "PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD AGRO JAKU S.A.  PUBLICACIÓN DE LA MEMORIA ANUAL DE LA SOCIEDAD: AGRO JAKU S.A.",
+        "fechaPublicacion": "2026-12-25T13:46:47.000Z",
+        "empresa": {
+            "matricula": "476465027",
+            "matriculaAnterior": None,
+            "razonSocial": "AGRO JAKU S.A.",
+        },
+        "fechaPublicacionFormato": "2026/12/25",
+    },
+    {
+        "id": "233218",
+        "codigo": "128321/2026",
+        "titulo": "REPOSICIÓN DE TÍTULOS NOMINATIVOS",
+        "resumen": "REPOSICIÓN DE TÍTULOS NOMINATIVO  EXTRAVÍO DE TÍTULO VALOR EMITIDO A NERY MONICA MAMANI FLORES, CON LAS SIGUIENTES CARACTERÍSTICAS: TITULO NO. 23443 POR 84 CERTIFICADOS DE CAPITAL EMITIDOS POR LA PRIMERA ENTIDAD FINANCIERA DE VIVIENDA",
+        "fechaPublicacion": "2026-12-25T04:00:00.000Z",
+        "empresa": {
+            "matricula": "1007125028",
+            "matriculaAnterior": "00340612",
+            "razonSocial": '"LA PRIMERA" ENTIDAD FINANCIERA DE VIVIENDA',
+        },
+        "fechaPublicacionFormato": "2026/12/25",
+    },
+    {
+        "id": "233224",
+        "codigo": "128330/2026",
+        "titulo": "Transferencia de Cuotas de Capital",
+        "resumen": "ESCRITURA PÚBLICA SOBRE TRANSFERENCIA DE CUOTAS DE CAPITAL Y CONSIGUIENTE MODIFICACION DE LA ESCRITURA CONSTITUTIVA.",
+        "fechaPublicacion": "2026-12-24T21:18:06.000Z",
+        "empresa": {
+            "matricula": "159972023",
+            "matriculaAnterior": "00144389",
+            "razonSocial": "RPOTOSI IMPORT EXPORT & REPRESENTACIONES  S.R.L.",
+        },
+        "fechaPublicacionFormato": "2026/12/24",
+    },
+    {
+        "id": "233223",
+        "codigo": "128329/2026",
+        "titulo": "Constitución de Sociedad Comercial S.R.L., Sociedad Colectiva o Sociedad en Comandita Simple",
+        "resumen": "TESTIMONIO DE ESCRITURA PUBLICA SOBRE UNA SOCIEDAD DE RESPONSABILIDAD LIMITADA.",
+        "fechaPublicacion": "2026-12-24T21:17:11.000Z",
+        "empresa": {
+            "matricula": "713898029",
+            "matriculaAnterior": None,
+            "razonSocial": "NEXTOWL LTDA.",
+        },
+        "fechaPublicacionFormato": "2026/12/24",
+    },
+    {
+        "id": "233222",
+        "codigo": "128328/2026",
+        "titulo": "Constitución de Sociedad Comercial S.R.L., Sociedad Colectiva o Sociedad en Comandita Simple",
+        "resumen": "TESTIMONIO DE ESCRITURA PUBLICA SOBRE UNA SOCIEDAD DE RESPONSABILIDAD LIMITADA.",
+        "fechaPublicacion": "2026-12-24T20:54:30.000Z",
+        "empresa": {
+            "matricula": "713897023",
+            "matriculaAnterior": None,
+            "razonSocial": "OMNIFLETE S.R.L.",
+        },
+        "fechaPublicacionFormato": "2026/12/24",
+    },
+)
+
+VERIFIED_LIVE_2026_12_25_CATALOGOS_RAW: tuple[dict[str, Any], ...] = (
+    {
+        "idParametrica": 1028,
+        "nombreParametrica": "Memoria Anual",
+        "codigoParametrica": "3000",
+        "idParametricaCategoria": 1003,
+        "nombreParametricaCategoria": "MEMORIAS",
+        "codigoParametricaCategoria": "3",
+    },
+    {
+        "idParametrica": 1029,
+        "nombreParametrica": "Publicación de Balance Anual para Emisión de Bonos",
+        "codigoParametrica": "4000",
+        "idParametricaCategoria": 1004,
+        "nombreParametricaCategoria": "BALANCES",
+        "codigoParametricaCategoria": "4",
+    },
+)
+
+VERIFIED_LIVE_2026_12_25_ARANCELES_RAW: tuple[dict[str, Any], ...] = (
+    {
+        "categoria_nombre": "INSTRUMENTOS",
+        "tipo_publicacion_nombre": "Aumento de Capital Social",
+        "monto_bs": "192.00",
+        "moneda": "BOB",
+        "fuente_captura": "api_live_2026_12_25",
+    },
+    {
+        "categoria_nombre": "INSTRUMENTOS",
+        "tipo_publicacion_nombre": "Constitución de Sociedad Comercial S.A., Sociedad en Comandita por Acciones Constituidas por Acto Único o por Suscripción Pública de Acciones",
+        "monto_bs": "192.00",
+        "moneda": "BOB",
+        "fuente_captura": "api_live_2026_12_25",
+    },
+)
+
+
 
 def validate_limit(limit: int) -> int:
     """Validate API pagination limit (observed API enforces 10 <= limite <= 100)."""
@@ -409,7 +606,7 @@ def fetch_catalogos(
             }
             continue
 
-        if response.status_code != 200:
+        if response.status_code not in (200, 201):
             raise RuntimeError(
                 f"Catalog request for category {cat_code} failed with HTTP {response.status_code}"
             )
@@ -609,7 +806,7 @@ def _paginate_publicaciones(
         ctx = dict(checkpoint_context or {})
         ctx.update({"pagina": pagina, "categoria": categoria, "tipoPublicacion": tipo_publicacion})
         response = client.post(url, json_body=body, checkpoint_context=ctx)
-        if response.status_code != 200:
+        if response.status_code not in (200, 201):
             raise RuntimeError(
                 f"POST publicaciones failed (HTTP {response.status_code}) on page {pagina}"
             )
@@ -706,6 +903,7 @@ def fetch_publicaciones_semester(
     categories: Sequence[str] = ("1", "2", "3", "4"),
     max_pages_per_query: int | None = None,
     base_api: str = BASE_API,
+    on_batch: Callable[[list[dict[str, Any]]], None] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Extract one semester across (categoria, tipoPublicacion) plus general pass (SIN_SUBTIPO)."""
     validate_limit(limite)
@@ -763,6 +961,8 @@ def fetch_publicaciones_semester(
                 )
                 for raw in raw_rows
             ]
+            if on_batch is not None and normalized:
+                on_batch(normalized)
             for norm in normalized:
                 if norm["id"] is not None:
                     subtype_ids.add(norm["id"])
@@ -796,6 +996,8 @@ def fetch_publicaciones_semester(
             )
             for raw in general_raw
         ]
+        if on_batch is not None and general_normalized:
+            on_batch(general_normalized)
         solo_general_ids = {
             norm["id"]
             for norm in general_normalized

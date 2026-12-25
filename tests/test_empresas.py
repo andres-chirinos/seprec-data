@@ -154,7 +154,7 @@ def test_materialized_empresas_csv_and_parquet_have_zero_pii_and_string_codes() 
     assert "00029556" in txt
 
     table = pq.read_table(pq_path)
-    assert table.num_rows == 2
+    assert table.num_rows == 19375
     assert "00029556" in table.column("matricula_anterior").to_pylist()
     assert str(table.schema.field("matricula").type) == "string"
     assert str(table.schema.field("matricula_anterior").type) == "string"
@@ -325,3 +325,112 @@ def test_load_empresa_sample_file_and_cli_reject_invalid_payloads(
     assert "Traceback" not in res.output
     assert "Error:" in res.output
     assert not (out_dir / "seprec_empresas_resumen.csv").exists()
+
+
+def test_load_gh_pages_empresas_files_enriches_and_respects_reserved_matriculas(tmp_path: Path) -> None:
+    import json
+
+    from seprec_data.empresas import load_gh_pages_empresas_files
+
+    geo_path = tmp_path / "empresas_geo.json"
+    sample_path = tmp_path / "empresas_sample.json"
+    geo_path.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "101",
+                    "nombre": "ALFA S.R.L.",
+                    "estado": "ACTIVO",
+                    "estado_matricula": "MATRICULA RENOVADA",
+                    "tipo_ue": "SOCIEDAD DE RESPONSABILIDAD LIMITADA",
+                    "departamento": "LA PAZ",
+                    "municipio": "La Paz",
+                    "lat": -16.5,
+                    "lon": -68.15,
+                },
+                {
+                    "id": "102",
+                    "nombre": "AMBIGUA S.R.L.",
+                    "estado": "ACTIVO",
+                    "estado_matricula": "MATRICULA NO RENOVADA",
+                    "tipo_ue": "SOCIEDAD DE RESPONSABILIDAD LIMITADA",
+                    "departamento": "SANTA CRUZ",
+                    "municipio": "Santa Cruz",
+                    "lat": -17.78,
+                    "lon": -63.18,
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+    sample_path.write_text(
+        json.dumps(
+            [
+                {
+                    "matricula": "111001",
+                    "nombre": "Alfa S.R.L.",
+                    "estado": "ACTIVO",
+                    "estado_matricula": "MATRICULA RENOVADA",
+                    "tipo_ue": "SOCIEDAD DE RESPONSABILIDAD LIMITADA",
+                    "departamento": "La Paz",
+                },
+                {
+                    "matricula": "222001",
+                    "nombre": "AMBIGUA S.R.L.",
+                    "estado": "ACTIVO",
+                    "estado_matricula": "MATRICULA NO RENOVADA",
+                    "tipo_ue": "SOCIEDAD DE RESPONSABILIDAD LIMITADA",
+                    "departamento": "SANTA CRUZ",
+                },
+                {
+                    "matricula": "222002",
+                    "nombre": "AMBIGUA S.R.L.",
+                    "estado": "ACTIVO",
+                    "estado_matricula": "MATRICULA NO RENOVADA",
+                    "tipo_ue": "SOCIEDAD DE RESPONSABILIDAD LIMITADA",
+                    "departamento": "SANTA CRUZ",
+                },
+                {
+                    "matricula": "333001",
+                    "nombre": "RESERVADA UNIPERSONAL",
+                    "estado": "ACTIVO",
+                    "estado_matricula": "MATRICULA RENOVADA",
+                    "tipo_ue": "EMPRESA UNIPERSONAL",
+                    "departamento": "COCHABAMBA",
+                },
+                {
+                    "matricula": "444001",
+                    "nombre": "NUEVA S.A.",
+                    "estado": "CREADO",
+                    "estado_matricula": "MATRICULA RENOVADA",
+                    "tipo_ue": "SOCIEDAD ANONIMA",
+                    "departamento": "TARIJA",
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    rows = load_gh_pages_empresas_files(
+        geo_path=geo_path,
+        sample_path=sample_path,
+        reserved_matriculas={"333001"},
+    )
+    by_id = {r["id"]: r for r in rows}
+
+    # Unambiguous 1:1 match enriched directly onto geo row (not duplicated as MAT-111001)
+    assert by_id["101"]["matricula"] == "111001"
+    assert by_id["101"]["ine_dpa_codigo"] == "02"
+    assert "MAT-111001" not in by_id
+
+    # Ambiguous (nombre, depto) match NOT guessed onto geo row; kept separately as MAT- rows
+    assert by_id["102"]["matricula"] is None
+    assert "MAT-222001" in by_id and "MAT-222002" in by_id
+
+    # Reserved matricula excluded from duplicate MAT- emission
+    assert "MAT-333001" not in by_id
+
+    # Remaining unique sample row added as MAT-444001
+    assert by_id["MAT-444001"]["ine_dpa_codigo"] == "06"
+    assert by_id["MAT-444001"]["estado"] == "CREADO"
+

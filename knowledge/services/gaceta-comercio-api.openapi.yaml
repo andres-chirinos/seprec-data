@@ -45,6 +45,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PublicacionesResponse"
+        "201":
+          description: Página de publicaciones obtenida con éxito (respuesta habitual del gateway NestJS en solicitudes POST).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicacionesResponse"
         "400":
           description: Error de validación (ej. `limite` menor que 10 o mayor que 100).
           content:
@@ -60,9 +66,9 @@ paths:
       operationId: listarCatalogosSubtipos
       summary: Listar subtipos paramétricos de una categoría
       description: |
-        Retorna subtipos paramétricos para `"1"` (INSTRUMENTOS, 13 reportados) y `"2"`
-        (CONVOCATORIAS Y AVISOS, 9 reportados). Para `"3"` (MEMORIAS) y `"4"` (BALANCES)
-        puede devolver HTTP 204 o cuerpo vacío sin constituir error.
+        Retorna subtipos paramétricos para `"1"` (INSTRUMENTOS, 13), `"2"`
+        (CONVOCATORIAS Y AVISOS, 9), `"3"` (MEMORIAS, 1) y `"4"` (BALANCES, 1).
+        En versiones o estados sin subcatálogo puede devolver HTTP 204 o cuerpo vacío.
       parameters:
         - $ref: "#/components/parameters/OriginHeader"
       requestBody:
@@ -79,6 +85,12 @@ paths:
       responses:
         "200":
           description: Lista de subtipos paramétricos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogosResponse"
+        "201":
+          description: Lista de subtipos paramétricos (respuesta habitual del gateway NestJS en solicitudes POST).
           content:
             application/json:
               schema:

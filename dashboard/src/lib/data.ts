@@ -26,8 +26,12 @@ export interface ResumenData {
     ultimosSeisMeses: number;
     instrumentos: number;
     convocatorias: number;
+    memorias?: number;
+    balances?: number;
     subtiposInstrumentos: number;
     subtiposConvocatorias: number;
+    subtiposMemorias?: number;
+    subtiposBalances?: number;
   };
   porSemestre: Array<{ semestre: string; cantidad: number }>;
   porCategoria: Array<{

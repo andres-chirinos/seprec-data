@@ -1,1 +1,3 @@
 categoria_nombre,tipo_publicacion_nombre,monto_bs,moneda,fuente_captura
+INSTRUMENTOS,Aumento de Capital Social,192.00,BOB,api_live_2026_12_25
+INSTRUMENTOS,"Constitución de Sociedad Comercial S.A., Sociedad en Comandita por Acciones Constituidas por Acto Único o por Suscripción Pública de Acciones",192.00,BOB,api_live_2026_12_25

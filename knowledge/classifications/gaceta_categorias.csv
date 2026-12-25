@@ -1,5 +1,5 @@
 categoria_codigo,id_parametrica_categoria,categoria_nombre,subtipos_reportados,subtipos_capturados,publicaciones_observadas_task34,estado_subcatalogo
 1,1001,INSTRUMENTOS,13,3,95721,parcial_bloqueado_cloudflare
-2,1002,CONVOCATORIAS Y AVISOS,9,3,127484,parcial_bloqueado_cloudflare
-3,,MEMORIAS,0,0,,sin_subcatalogo_o_bloqueado
-4,,BALANCES,0,0,,sin_subcatalogo_o_bloqueado
+2,1002,CONVOCATORIAS Y AVISOS,9,3,127485,parcial_bloqueado_cloudflare
+3,1003,MEMORIAS,1,1,9402,completo
+4,1004,BALANCES,1,1,453,completo

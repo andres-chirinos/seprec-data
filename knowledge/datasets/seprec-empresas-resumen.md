@@ -25,6 +25,9 @@ sources:
   - id: nb-analisis
     resource: "https://github.com/andres-chirinos/seprec-data/blob/main/notebook/analisis_seprec.ipynb"
     title: "Muestra embebida id=28690 en analisis_seprec.ipynb"
+  - id: gh-pages-snapshot
+    resource: "https://github.com/andres-chirinos/seprec-data/tree/f281f5100f1782d8ecfd37763bf23bae65506099/data"
+    title: "Instantánea verificada del directorio SEPREC en gh-pages (empresas_geo.json y empresas_sample.json)"
 x-odkn:
   metadata:
     - standard: datapackage/2.0
@@ -38,13 +41,13 @@ x-odkn:
       format: json
   distributions:
     - ref: "https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/seprec_empresas_resumen.csv"
-      sha256: "59106d478e07a1564dd20bf46ea991c9994aef2c1ff6b3de50e575441f5d733a"
-      byte_size: 1007
+      sha256: "9b4a0892127b51f115ec4b3e43ae88d47d626b13b1d85a8e5c992fa493fd56db"
+      byte_size: 4552867
       media_type: text/csv
       format: csv
     - ref: "https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/seprec_empresas_resumen.parquet"
-      sha256: "2793776c8c952ff9eb28f2d3fd6771acd3512a18ac1a936c0a1c3fccc4c4bf79"
-      byte_size: 8937
+      sha256: "d16b84d841864c19b462727f6bee266c1d3eac00dc57001f34a71486424974d7"
+      byte_size: 1069511
       media_type: application/vnd.apache.parquet
       format: parquet
   lineage:
@@ -65,11 +68,12 @@ Consolida la extracción del servicio [API del Directorio de Empresas SEPREC](..
 
 ## Muestras verificadas y privacidad
 
-Materializa los dos registros locales reales: `id=426118` / `id_establecimiento=439571` (Cochabamba, `421` → `03`)[^sample-426118] y `id=28690` (La Paz, `420` → `02`, `matricula_anterior="00029556"`)[^nb-analisis].
+Materializa **19,375 empresas reales** normalizadas: los dos registros locales (`id=426118` / `id_establecimiento=439571`, Cochabamba `421` → `03`[^sample-426118], e `id=28690`, La Paz `420` → `02`, `matricula_anterior="00029556"`[^nb-analisis]) más la instantánea real de la rama `gh-pages` (`empresas_geo.json`, 15,000 registros georreferenciados en los 9 departamentos, y `empresas_sample.json`, 5,000 registros con matrícula comercial donde 244 coincidencias unívocas enriquecieron las filas georreferenciadas y el resto se anexó como `MAT-<matricula>`)[^gh-pages-snapshot]. En total se incluyen **15,001 empresas georreferenciadas** dentro de Bolivia.
 
-Los teléfonos y correos crudos de `contactos` han sido **excluidos** de esta tabla resumen, exponiendo únicamente indicadores booleanos codificados como texto (`"true"`/`"false"`/`""`) para `tiene_telefono`, `tiene_correo` y `es_persona_natural_pii` (a diferencia del campo booleano nativo `tiene_pdf` en Parquet de `gaceta_detalle_manifest`). Dado que ambas filas son `EMPRESA UNIPERSONAL` (personas naturales), el hint de gobernanza declara `has_personal_data: true` y `allow_external_llm_context: false`.
+Los teléfonos y correos crudos de `contactos` han sido **excluidos** de esta tabla resumen, exponiendo únicamente indicadores booleanos codificados como texto (`"true"`/`"false"`/`""`) para `tiene_telefono`, `tiene_correo` y `es_persona_natural_pii` (a diferencia del campo booleano nativo `tiene_pdf` en Parquet de `gaceta_detalle_manifest`). Dado que el conjunto incluye registros `EMPRESA UNIPERSONAL` (personas naturales), el hint de gobernanza declara `has_personal_data: true` y `allow_external_llm_context: false`.
 
 [^api-empresas]: Descriptor del servicio `services/seprec-empresas-api.md`.
 [^sample-426118]: Archivo real `example/result_426118_439571.json`.
 [^nb-extract]: Cuaderno histórico `notebook/extract.ipynb` preservado intacto como fuente documental.
 [^nb-analisis]: Registro embebido en `notebook/analisis_seprec.ipynb` (línea 225).
+[^gh-pages-snapshot]: Instantánea curada de `data/empresas_geo.json` y `data/empresas_sample.json` en la rama `gh-pages` (commit `f281f5100f1782d8ecfd37763bf23bae65506099`).

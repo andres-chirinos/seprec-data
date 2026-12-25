@@ -234,5 +234,5 @@ def test_pw11_coordinate_concentration_map_layers_and_filter(
         assert layers[layer]["svg_ok"] is True, f"Layer {layer!r} failed SVG integrity check"
         assert layers[layer]["circle_count"] >= 1, f"Layer {layer!r} rendered no coordinate circles"
     assert coord["dept_filter_empty_ok"] is True, (
-        f"Unexpected empty-department filter message: {coord['dept_filter_status']!r}"
+        f"Unexpected department filter status for Beni: {coord['dept_filter_status']!r}"
     )

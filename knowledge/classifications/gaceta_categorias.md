@@ -32,8 +32,8 @@ x-odkn:
       format: json
   distributions:
     - path: /classifications/gaceta_categorias.csv
-      sha256: "8156de04a99909cfc3dfba72c6f298a0f8c867dde5f417cc8ee5e6524ffe40b7"
-      byte_size: 370
+      sha256: "49b77cff80560ffb791a8d3be3f75ed42c8e11bbbfdc8b287f6356141fecc8d1"
+      byte_size: 347
       media_type: text/csv
       format: csv
   relations:
@@ -43,9 +43,9 @@ x-odkn:
 
 # Categorías de publicación de la Gaceta
 
-Enumera las cuatro categorías de primer nivel de `gacetadecomercio.gob.bo`: `1` (`INSTRUMENTOS`), `2` (`CONVOCATORIAS Y AVISOS`), `3` (`MEMORIAS`) y `4` (`BALANCES`)[^api-gaceta]. La tabla controlada y los conteos reportados por `task-34` residen en [`gaceta_categorias.csv`](gaceta_categorias.csv) bajo el contrato [`gaceta_categorias.schema.json`](gaceta_categorias.schema.json).
+Enumera las cuatro categorías de primer nivel de `gacetadecomercio.gob.bo`: `1` (`INSTRUMENTOS`, `id_parametrica_categoria=1001`), `2` (`CONVOCATORIAS Y AVISOS`, `id_parametrica_categoria=1002`), `3` (`MEMORIAS`, `id_parametrica_categoria=1003`) y `4` (`BALANCES`, `id_parametrica_categoria=1004`)[^api-gaceta]. La tabla controlada y los conteos históricos observados (`95,721`, `127,485`, `9,402` y `453`, que suman `233,061`) residen en [`gaceta_categorias.csv`](gaceta_categorias.csv) bajo el contrato [`gaceta_categorias.schema.json`](gaceta_categorias.schema.json).
 
-Las categorías `3` y `4` devolvieron cuerpo vacío o bloqueo en `task-34`, situación documentada en `reconciliation_report.json`[^reporte-reconciliacion].
+Las categorías `3` (`MEMORIAS`) y `4` (`BALANCES`) cuentan con sus subcatálogos completos de 1 subtipo cada uno (`3000` y `4000`), mientras que `1` y `2` mantienen captura parcial documentada en `reconciliation_report.json`[^reporte-reconciliacion].
 
 [^api-gaceta]: Contrato del servicio `services/gaceta-comercio-api.md`.
 [^reporte-reconciliacion]: Totales base verificados en `data/processed/reconciliation_report.json`.

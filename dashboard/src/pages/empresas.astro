@@ -9,6 +9,9 @@ import { normalizeSearchText } from '../scripts/ui';
 const resumen = loadSyncedJson<ResumenData>('resumen.json');
 const empresas = loadSyncedJson<EmpresaItem[]>('empresas.json');
 
+const PAGE_SIZE = 50;
+const initialEmpresas = empresas.slice(0, PAGE_SIZE);
+const initialTotalPages = Math.max(1, Math.ceil(empresas.length / PAGE_SIZE));
 const departamentos = [...new Set(empresas.map((e) => e.departamento).filter(Boolean))].sort();
 
 const kpiItems = [
@@ -96,6 +99,10 @@ const kpiItems = [
                 <input type="radio" name="estado" value="Pendiente" />
                 <span>Pendiente</span>
               </label>
+              <label class="radio-option">
+                <input type="radio" name="estado" value="Cancelada" />
+                <span>Cancelada</span>
+              </label>
             </div>
           </fieldset>
 
@@ -124,7 +131,7 @@ const kpiItems = [
             <button class="btn-secondary" type="button" id="emp-reset-btn">Limpiar</button>
           </div>
           <p id="emp-status" class="results-status" role="status" aria-live="polite">
-            Mostrando {fmtNum(empresas.length)} de {fmtNum(empresas.length)} empresas.
+            Mostrando {fmtNum(initialEmpresas.length)} de {fmtNum(empresas.length)} empresas.
           </p>
         </div>
       </form>
@@ -151,31 +158,31 @@ const kpiItems = [
                 <caption id="emp-table-caption">Empresas registradas en la muestra verificada</caption>
                 <thead>
                   <tr>
-                    <th scope="col" data-type="text">
+                    <th scope="col" data-type="text" data-sort-key="razonSocial">
                       <button type="button" commandfor="emp-table" command="--sort" class="sort-btn" aria-description="Ordenable">
                         <span>Razón social</span>
                         <SortIcon />
                       </button>
                     </th>
-                    <th scope="col" data-type="text">
+                    <th scope="col" data-type="text" data-sort-key="matricula">
                       <button type="button" commandfor="emp-table" command="--sort" class="sort-btn" aria-description="Ordenable">
                         <span>Matrícula</span>
                         <SortIcon />
                       </button>
                     </th>
-                    <th scope="col" data-type="text">
+                    <th scope="col" data-type="text" data-sort-key="estado">
                       <button type="button" commandfor="emp-table" command="--sort" class="sort-btn" aria-description="Ordenable">
                         <span>Estado</span>
                         <SortIcon />
                       </button>
                     </th>
-                    <th scope="col" data-type="text">
+                    <th scope="col" data-type="text" data-sort-key="actualizacion">
                       <button type="button" commandfor="emp-table" command="--sort" class="sort-btn" aria-description="Ordenable">
                         <span>Actualización</span>
                         <SortIcon />
                       </button>
                     </th>
-                    <th scope="col" data-type="text">
+                    <th scope="col" data-type="text" data-sort-key="departamento">
                       <button type="button" commandfor="emp-table" command="--sort" class="sort-btn" aria-description="Ordenable">
                         <span>Departamento</span>
                         <SortIcon />
@@ -185,7 +192,7 @@ const kpiItems = [
                   </tr>
                 </thead>
                 <tbody id="emp-tbody">
-                  {empresas.map((emp) => (
+                  {initialEmpresas.map((emp) => (
                     <tr
                       data-id={emp.id}
                       data-estado={emp.estado}
@@ -223,6 +230,13 @@ const kpiItems = [
                 </tbody>
               </table>
             </div>
+            <div id="emp-pagination" class="filter-actions" style="margin-block-start: 1rem;">
+              <div class="button-group">
+                <button class="btn-secondary" type="button" id="emp-prev-btn" disabled>Anterior</button>
+                <button class="btn-secondary" type="button" id="emp-next-btn" disabled={initialTotalPages <= 1}>Siguiente</button>
+              </div>
+              <span id="emp-page-info" class="card-meta">Página 1 de {fmtNum(initialTotalPages)}</span>
+            </div>
             <div id="emp-empty" class="empty-state" hidden>
               <strong>Sin coincidencias</strong>
               Ninguna empresa de la muestra cumple con los filtros seleccionados.
@@ -252,10 +266,21 @@ const kpiItems = [
   </dialog>
 
   <script>
-    import { enhanceSortableTable, normalizeSearchText, setTextElement } from '../scripts/ui';
+    import {
+      bindTableSortCommands,
+      formatNumberEs,
+      normalizeSearchText,
+      setTextElement,
+    } from '../scripts/ui';
     import { renderHorizontalBars, PALETTE } from '../scripts/charts';
     import type { EmpresaItem } from '../lib/data';
 
+    interface IndexedEmpresa extends EmpresaItem {
+      _search: string;
+    }
+
+    const PAGE_SIZE = 50;
+    const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
     const baseUrl = (window as unknown as { __APP_BASE__?: string }).__APP_BASE__ || '/';
     const form = document.getElementById('emp-filter-form') as HTMLFormElement | null;
     const table = document.getElementById('emp-table') as HTMLTableElement | null;
@@ -263,14 +288,29 @@ const kpiItems = [
     const emptyEl = document.getElementById('emp-empty');
     const statusEl = document.getElementById('emp-status');
     const sortStatus = document.getElementById('emp-sort-status');
+    const paginationEl = document.getElementById('emp-pagination');
+    const prevBtn = document.getElementById('emp-prev-btn') as HTMLButtonElement | null;
+    const nextBtn = document.getElementById('emp-next-btn') as HTMLButtonElement | null;
+    const pageInfo = document.getElementById('emp-page-info');
     const chartEl = document.getElementById('emp-chart');
     const dialog = document.getElementById('empresa-dialog') as HTMLDialogElement | null;
     const dialogBody = document.getElementById('emp-dialog-body');
     const resetBtn = document.getElementById('emp-reset-btn');
 
-    if (table) enhanceSortableTable(table, sortStatus);
+    let allItems: IndexedEmpresa[] = [];
+    let filteredItems: IndexedEmpresa[] = [];
+    let itemsById = new Map<string, IndexedEmpresa>();
+    let currentPage = 1;
+    let activeSortKey: string | null = null;
+    let activeSortDir: 'ascending' | 'descending' = 'ascending';
 
-    let itemsById = new Map<string, EmpresaItem>();
+    function sortValue(item: IndexedEmpresa, key: string): string {
+      if (key === 'matricula') return item.matricula || item.matriculaAnterior || '';
+      if (key === 'estado') return item.estado || '';
+      if (key === 'actualizacion') return item.actualizacion || '';
+      if (key === 'departamento') return item.departamento || '';
+      return item.razonSocial || '';
+    }
 
     function renderDetail(item: EmpresaItem) {
       if (!dialogBody || !dialog) return;
@@ -306,8 +346,109 @@ const kpiItems = [
       if (!dialog.open) dialog.showModal();
     }
 
-    function applyFilters() {
-      if (!form || !tbody) return;
+    function buildRow(emp: IndexedEmpresa): HTMLTableRowElement {
+      const tr = document.createElement('tr');
+      tr.dataset.id = emp.id;
+
+      const th = document.createElement('th');
+      th.scope = 'row';
+      th.dataset.value = emp.razonSocial;
+      th.textContent = emp.razonSocial;
+      setTextElement(th, 'span', emp.tipo, 'cell-sub');
+      tr.appendChild(th);
+
+      const tdMat = document.createElement('td');
+      tdMat.dataset.label = 'Matrícula';
+      tdMat.className = 'cell-code';
+      tdMat.dataset.value = emp.matricula || emp.matriculaAnterior;
+      tdMat.textContent = emp.matricula || emp.matriculaAnterior || 'Sin dato';
+      if (!emp.matricula && emp.matriculaAnterior) {
+        setTextElement(tdMat, 'span', 'Matrícula anterior', 'cell-sub');
+      }
+      tr.appendChild(tdMat);
+
+      const tdEst = document.createElement('td');
+      tdEst.dataset.label = 'Estado';
+      tdEst.dataset.value = emp.estado;
+      setTextElement(
+        tdEst,
+        'span',
+        emp.estado,
+        emp.estado === 'Activa' ? 'badge badge-navy' : 'badge badge-terracotta',
+      );
+      tr.appendChild(tdEst);
+
+      const tdAct = document.createElement('td');
+      tdAct.dataset.label = 'Actualización';
+      tdAct.dataset.value = emp.actualizacion;
+      tdAct.textContent = emp.actualizacion;
+      tr.appendChild(tdAct);
+
+      const tdDep = document.createElement('td');
+      tdDep.dataset.label = 'Departamento';
+      tdDep.dataset.value = emp.departamento;
+      tdDep.textContent = emp.departamento;
+      if (emp.municipio && emp.municipio.toLowerCase() !== emp.departamento.toLowerCase()) {
+        setTextElement(tdDep, 'span', emp.municipio, 'cell-sub');
+      }
+      tr.appendChild(tdDep);
+
+      const tdAction = document.createElement('td');
+      tdAction.dataset.label = 'Ficha';
+      tdAction.className = 'cell-action';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-link';
+      btn.dataset.openEmp = emp.id;
+      btn.textContent = 'Ver';
+      tdAction.appendChild(btn);
+      tr.appendChild(tdAction);
+
+      return tr;
+    }
+
+    function renderCurrentPage() {
+      if (!tbody) return;
+      const total = filteredItems.length;
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+      if (currentPage < 1) currentPage = 1;
+
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = filteredItems.slice(start, start + PAGE_SIZE);
+
+      const frag = document.createDocumentFragment();
+      for (const emp of pageItems) {
+        frag.appendChild(buildRow(emp));
+      }
+      tbody.replaceChildren(frag);
+
+      if (emptyEl) emptyEl.hidden = total > 0;
+      if (table) table.hidden = total === 0;
+      if (paginationEl) paginationEl.hidden = total === 0;
+      if (prevBtn) prevBtn.disabled = currentPage <= 1;
+      if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
+      if (pageInfo) {
+        pageInfo.textContent = `Página ${formatNumberEs(currentPage)} de ${formatNumberEs(totalPages)}`;
+      }
+      if (statusEl) {
+        if (total === 0) {
+          statusEl.textContent = `Mostrando 0 de ${formatNumberEs(allItems.length)} empresas.`;
+        } else {
+          statusEl.textContent = `Mostrando ${formatNumberEs(pageItems.length)} de ${formatNumberEs(total)} empresas.`;
+        }
+      }
+    }
+
+    function applySort() {
+      if (!activeSortKey) return;
+      const key = activeSortKey;
+      const factor = activeSortDir === 'ascending' ? 1 : -1;
+      filteredItems.sort((a, b) => factor * collator.compare(sortValue(a, key), sortValue(b, key)));
+    }
+
+    function applyFilters(resetPage = true) {
+      if (!form) return;
       const fd = new FormData(form);
       const q = normalizeSearchText(String(fd.get('q') || '').trim());
       const mat = String(fd.get('matricula') || '').trim();
@@ -315,33 +456,23 @@ const kpiItems = [
       const estado = String(fd.get('estado') || '');
       const act = String(fd.get('actualizacion') || '');
 
-      const rows = Array.from(tbody.rows);
-      let visible = 0;
       const deptoCounts = new Map<string, number>();
+      filteredItems = [];
 
-      for (const row of rows) {
-        const okQ = !q || normalizeSearchText(row.dataset.search || '').includes(q);
-        const okMat =
-          !mat ||
-          (row.dataset.matricula || '').includes(mat) ||
-          (row.dataset.matriculaAnterior || '').includes(mat);
-        const okDepto = !depto || row.dataset.departamento === depto;
-        const okEst = !estado || row.dataset.estado === estado;
-        const okAct = !act || row.dataset.actualizacion === act;
-        const show = okQ && okMat && okDepto && okEst && okAct;
-        row.hidden = !show;
-        if (show) {
-          visible += 1;
-          const d = row.dataset.departamento || 'Sin departamento';
-          deptoCounts.set(d, (deptoCounts.get(d) || 0) + 1);
-        }
+      for (const emp of allItems) {
+        if (q && !emp._search.includes(q)) continue;
+        if (mat && !emp.matricula.includes(mat) && !emp.matriculaAnterior.includes(mat)) continue;
+        if (depto && emp.departamento !== depto) continue;
+        if (estado && emp.estado !== estado) continue;
+        if (act && emp.actualizacion !== act) continue;
+        filteredItems.push(emp);
+        const d = emp.departamento || 'Sin departamento';
+        deptoCounts.set(d, (deptoCounts.get(d) || 0) + 1);
       }
 
-      if (emptyEl) emptyEl.hidden = visible > 0;
-      if (table) table.hidden = visible === 0;
-      if (statusEl) {
-        statusEl.textContent = `Mostrando ${visible} de ${rows.length} empresas.`;
-      }
+      applySort();
+      if (resetPage) currentPage = 1;
+      renderCurrentPage();
 
       if (chartEl) {
         const chartData = Array.from(deptoCounts.entries())
@@ -354,19 +485,57 @@ const kpiItems = [
       }
     }
 
+    if (table) {
+      bindTableSortCommands(table, (button, th, direction) => {
+        activeSortKey = th.dataset.sortKey || 'razonSocial';
+        activeSortDir = direction;
+        applySort();
+        currentPage = 1;
+        renderCurrentPage();
+        if (sortStatus) {
+          const label = button.textContent?.trim() || 'columna';
+          const dirText = direction === 'ascending' ? 'ascendente' : 'descendente';
+          const rowWord = filteredItems.length === 1 ? 'fila' : 'filas';
+          sortStatus.textContent = `Ordenado por ${label}, orden ${dirText}, ${formatNumberEs(filteredItems.length)} ${rowWord}.`;
+        }
+      });
+    }
+
+    if (tbody) {
+      tbody.addEventListener('click', (ev) => {
+        const target = ev.target as Element | null;
+        const btn = target?.closest<HTMLButtonElement>('[data-open-emp]');
+        if (!btn) return;
+        const item = itemsById.get(btn.dataset.openEmp || '');
+        if (item) renderDetail(item);
+      });
+    }
+
+    prevBtn?.addEventListener('click', () => {
+      if (currentPage > 1) {
+        currentPage -= 1;
+        renderCurrentPage();
+      }
+    });
+
+    nextBtn?.addEventListener('click', () => {
+      const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+      if (currentPage < totalPages) {
+        currentPage += 1;
+        renderCurrentPage();
+      }
+    });
+
     async function init() {
       const resp = await fetch(`${baseUrl}data/empresas.json`);
       if (resp.ok) {
-        const items = (await resp.json()) as EmpresaItem[];
-        itemsById = new Map(items.map((i) => [i.id, i]));
+        const rawItems = (await resp.json()) as EmpresaItem[];
+        allItems = rawItems.map((item) => ({
+          ...item,
+          _search: normalizeSearchText(`${item.razonSocial} ${item.objetoSocial} ${item.tipo} ${item.municipio}`),
+        }));
+        itemsById = new Map(allItems.map((i) => [i.id, i]));
       }
-
-      document.querySelectorAll<HTMLButtonElement>('[data-open-emp]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const item = itemsById.get(btn.dataset.openEmp || '');
-          if (item) renderDetail(item);
-        });
-      });
 
       const params = new URLSearchParams(window.location.search);
       const qInput = document.getElementById('emp-q') as HTMLInputElement | null;
@@ -374,12 +543,12 @@ const kpiItems = [
       if (qInput && params.has('q')) qInput.value = params.get('q') || '';
       if (matInput && params.has('matricula')) matInput.value = params.get('matricula') || '';
 
-      applyFilters();
+      applyFilters(true);
 
       if (form) {
         form.addEventListener('submit', (e) => {
           e.preventDefault();
-          applyFilters();
+          applyFilters(true);
         });
       }
       if (qInput) {
@@ -393,7 +562,7 @@ const kpiItems = [
           if (window.location.search) {
             window.history.replaceState({}, '', window.location.pathname);
           }
-          applyFilters();
+          applyFilters(true);
         });
       }
     }

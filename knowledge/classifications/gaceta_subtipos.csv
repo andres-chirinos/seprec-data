@@ -5,3 +5,5 @@ categoria_codigo,categoria_nombre,id_parametrica_categoria,id_parametrica,codigo
 2,CONVOCATORIAS Y AVISOS,1002,1019,2000,Cancelación Anticipada de Títulos,task_34_verified_sample
 2,CONVOCATORIAS Y AVISOS,1002,1016,2001,Convocatoria a Asamblea/Junta General,task_34_verified_sample
 2,CONVOCATORIAS Y AVISOS,1002,1014,2002,Notificación de Cambio de Dirección,task_34_verified_sample
+3,MEMORIAS,1003,1028,3000,Memoria Anual,api_live_2026_12_25
+4,BALANCES,1004,1029,4000,Publicación de Balance Anual para Emisión de Bonos,api_live_2026_12_25

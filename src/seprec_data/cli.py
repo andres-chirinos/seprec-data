@@ -17,6 +17,7 @@ from seprec_data.empresas import (
     extract_embedded_analisis_sample,
     fetch_buscar_empresas,
     load_empresa_sample_file,
+    load_gh_pages_empresas_files,
 )
 from seprec_data.gaceta import (
     BASE_API,
@@ -226,8 +227,21 @@ def gaceta_cmd(
     all_audit: list[dict[str, Any]] = []
     all_collisions: list[dict[str, Any]] = []
     completed_semesters: list[str] = []
+    partial_pubs_seen = False
     catalogs_fetched = False
     aranceles_fetched = False
+
+    def _record_pub_batch(batch: list[dict[str, Any]]) -> None:
+        nonlocal merged_pubs, partial_pubs_seen
+        if not batch:
+            return
+        merged_pubs = upsert_records_by_id(
+            merged_pubs,
+            batch,
+            preserve_subtype_fields=PRESERVE_TAXONOMY_FIELDS,
+            sin_subtipo_value=SIN_SUBTIPO_CODE,
+        )
+        partial_pubs_seen = True
 
     def _flush_outputs(
         status: str,
@@ -235,7 +249,7 @@ def gaceta_cmd(
         blocked_info: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         artifacts: dict[str, Any] = {}
-        if completed_semesters or status == "ok":
+        if completed_semesters or partial_pubs_seen or status == "ok":
             artifacts["gaceta_publicaciones"] = write_csv_and_parquet(
                 merged_pubs, GACETA_PUBLICACIONES_COLUMNS, pub_csv, pub_pq
             )
@@ -291,6 +305,7 @@ def gaceta_cmd(
                     limite=limit,
                     overlap_days=overlap_days,
                     base_api=normalized_base_url,
+                    on_batch=_record_pub_batch,
                 )
                 collisions = detect_cross_category_collisions(
                     merged_pubs,
@@ -313,7 +328,7 @@ def gaceta_cmd(
                 all_audit.extend(sem_audit)
                 completed_semesters.append(sem)
     except ChallengeBlockedError as exc:
-        if completed_semesters or catalogs_fetched or aranceles_fetched:
+        if completed_semesters or partial_pubs_seen or catalogs_fetched or aranceles_fetched:
             _flush_outputs("partial_blocked_by_challenge", blocked_info=exc.to_dict())
         _update_checkpoint_extra(
             exc.checkpoint_path,
@@ -429,6 +444,18 @@ def gaceta_detail_cmd(
     show_default=True,
     type=click.Path(path_type=Path),
 )
+@click.option(
+    "--gh-pages-geo",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Optional empresas_geo.json snapshot from the gh-pages branch.",
+)
+@click.option(
+    "--gh-pages-sample",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Optional empresas_sample.json snapshot from the gh-pages branch.",
+)
 @click.option("--out-dir", default="data/processed", show_default=True, type=click.Path(path_type=Path))
 @click.option(
     "--checkpoint",
@@ -454,6 +481,8 @@ def empresas_cmd(
     mode: str,
     input_json: Path,
     notebook: Path,
+    gh_pages_geo: Path | None,
+    gh_pages_sample: Path | None,
     out_dir: Path,
     checkpoint: Path,
     filtros: str,
@@ -472,14 +501,30 @@ def empresas_cmd(
     normalized_base_url = _normalize_base_url(base_url)
 
     if mode.lower() == "sample":
-        rows: list[dict[str, Any]] = []
+        verified_rows: list[dict[str, Any]] = []
         if input_json.exists():
             try:
-                rows.extend(load_empresa_sample_file(input_json))
+                verified_rows.extend(load_empresa_sample_file(input_json))
             except (ValueError, OSError) as exc:
                 raise click.ClickException(str(exc)) from exc
         if notebook.exists():
-            rows.extend(extract_embedded_analisis_sample(notebook))
+            verified_rows.extend(extract_embedded_analisis_sample(notebook))
+        rows: list[dict[str, Any]] = []
+        if gh_pages_geo is not None or gh_pages_sample is not None:
+            reserved = {
+                m for r in verified_rows if (m := preserve_code_str(r.get("matricula"))) is not None
+            }
+            try:
+                rows.extend(
+                    load_gh_pages_empresas_files(
+                        geo_path=gh_pages_geo,
+                        sample_path=gh_pages_sample,
+                        reserved_matriculas=reserved,
+                    )
+                )
+            except (ValueError, OSError, json.JSONDecodeError) as exc:
+                raise click.ClickException(str(exc)) from exc
+        rows.extend(verified_rows)
         rows = upsert_records_by_id([], rows, sort_desc_numeric_id=True)
         stats: dict[str, Any] = {"mode": "sample", "unique_records_total": len(rows)}
     else:
