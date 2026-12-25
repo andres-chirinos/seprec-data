@@ -1,0 +1,194 @@
+openapi: 3.1.0
+info:
+  title: API del Directorio de Empresas (SEPREC)
+  version: "1.0.0"
+  summary: Endpoints REST de solo lectura del buscador y ficha básica de empresas SEPREC.
+  description: |
+    Especificación documentada a partir de `notebook/extract.ipynb`,
+    `notebook/analisis_seprec.ipynb` y `example/result_426118_439571.json`.
+
+    Advertencia de privacidad: la ficha básica (`informacionBasicaEmpresa`) incluye datos de
+    contacto (`contactos`: teléfonos y correos) y nombres de personas naturales en
+    `EMPRESA UNIPERSONAL`. El extractor `seprec-data empresas` excluye teléfonos y correos
+    crudos de la tabla resumen principal (`seprec_empresas_resumen`).
+
+    Protección perimetral: respuestas HTTP 403 (`cf-mitigated: challenge`) o HTTP 429 deben
+    fallar de forma segura (`fail-closed`, código de salida `42` en el CLI).
+  contact:
+    name: Servicio Plurinacional de Registro de Comercio (SEPREC)
+    url: https://servicios.seprec.gob.bo/
+servers:
+  - url: https://servicios.seprec.gob.bo/api
+    description: Gateway Kong detrás de Cloudflare
+paths:
+  /empresas/buscarEmpresas:
+    get:
+      operationId: buscarEmpresas
+      summary: Buscar empresas y establecimientos registrados en SEPREC
+      parameters:
+        - $ref: "#/components/parameters/OriginHeader"
+        - name: filtro
+          in: query
+          required: true
+          schema: { type: string }
+          description: Texto o vocal de búsqueda (en `extract.ipynb` se usó `a`, `e`, `i`, `o`, `u`).
+        - name: limite
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: pagina
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: Página de resultados de búsqueda.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuscarEmpresasResponse"
+        "403":
+          description: "Reto Cloudflare (`cf-mitigated: challenge`). Fallar de forma segura (`fail-closed`)."
+        "429":
+          description: Límite de tasa excedido. Fallar de forma segura (`fail-closed`).
+  /empresas/informacionBasicaEmpresa/{empresa_id}/establecimiento/{idEstablecimiento}:
+    get:
+      operationId: obtenerInformacionBasicaEmpresa
+      summary: Obtener ficha básica de una empresa y establecimiento
+      description: |
+        `empresa_id` e `idEstablecimiento` pueden diferir (ejemplo verificado:
+        `empresa_id=426118`, `idEstablecimiento=439571`).
+      parameters:
+        - $ref: "#/components/parameters/OriginHeader"
+        - name: empresa_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]+$"
+        - name: idEstablecimiento
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]+$"
+      responses:
+        "200":
+          description: Ficha básica obtenida con éxito.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InformacionBasicaResponse"
+        "403":
+          description: "Reto Cloudflare (`cf-mitigated: challenge`). Fallar de forma segura (`fail-closed`)."
+        "429":
+          description: Límite de tasa excedido. Fallar de forma segura (`fail-closed`).
+components:
+  parameters:
+    OriginHeader:
+      name: Origin
+      in: header
+      required: false
+      schema:
+        type: string
+      description: "Cabecera opcional no enviada en `notebook/extract.ipynb`; el cliente unificado `src/seprec_data/http_client.py` incluye `Origin: https://gacetadecomercio.gob.bo` en todas las solicitudes."
+  schemas:
+    ParamRef:
+      type: object
+      properties:
+        id: { type: integer }
+        codigo: { type: ["string", "null"] }
+        nombre: { type: string }
+    EmpresaResumenFila:
+      type: object
+      properties:
+        id: { type: string }
+        idEstablecimiento: { type: string }
+        estado: { type: string }
+        matricula: { type: ["string", "null"] }
+        matriculaAnterior: { type: ["string", "null"] }
+        razonSocial: { type: string }
+        codEstadoActualizacion: { $ref: "#/components/schemas/ParamRef" }
+        codTipoUnidadEconomica: { $ref: "#/components/schemas/ParamRef" }
+        direccion:
+          type: ["object", "null"]
+          properties:
+            id: { type: string }
+            codDepartamento:
+              anyOf:
+                - $ref: "#/components/schemas/ParamRef"
+                - type: "null"
+    BuscarEmpresasResponse:
+      type: object
+      properties:
+        finalizado: { type: boolean }
+        mensaje: { type: string }
+        datos:
+          type: object
+          properties:
+            total: { type: integer }
+            filas:
+              type: array
+              items:
+                $ref: "#/components/schemas/EmpresaResumenFila"
+    InformacionBasicaResponse:
+      type: object
+      properties:
+        finalizado: { type: boolean }
+        mensaje: { type: string }
+        datos:
+          type: object
+          properties:
+            estado: { type: string }
+            id: { type: string }
+            nit: { type: ["string", "null"] }
+            matricula: { type: ["string", "null"] }
+            matriculaAnterior: { type: ["string", "null"] }
+            razonSocial: { type: string }
+            codTipoUnidadEconomica: { $ref: "#/components/schemas/ParamRef" }
+            codEstadoActualizacion: { $ref: "#/components/schemas/ParamRef" }
+            mesCierreGestion: { type: ["string", "null"] }
+            ultimoAnioActualizacion: { type: ["integer", "null"] }
+            objetos_sociales:
+              type: array
+              items:
+                type: object
+                properties:
+                  objetoSocial: { type: string }
+            direccion:
+              type: ["object", "null"]
+              properties:
+                id: { type: string }
+                nombreVia: { type: ["string", "null"] }
+                numeroDomicilio: { type: ["string", "null"] }
+                edificio: { type: ["string", "null"] }
+                piso: { type: ["string", "null"] }
+                latitud: { type: ["string", "null"] }
+                longitud: { type: ["string", "null"] }
+                codDepartamento:
+                  anyOf:
+                    - $ref: "#/components/schemas/ParamRef"
+                    - type: "null"
+                codProvincia: { $ref: "#/components/schemas/ParamRef" }
+                codMunicipio: { $ref: "#/components/schemas/ParamRef" }
+                codTipoVia: { $ref: "#/components/schemas/ParamRef" }
+            contactos:
+              type: array
+              description: Contiene teléfonos y correos (PII); excluido de la tabla resumen principal.
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  estado: { type: string }
+                  tipoContacto: { type: string }
+                  descripcion:
+                    type: array
+                    items: { type: object }
+                  persona: { type: ["object", "string", "null"] }

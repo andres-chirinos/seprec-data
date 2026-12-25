@@ -1,0 +1,11 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+  "fields": [
+    { "name": "source_code", "type": "string", "title": "ID interno de departamento SEPREC", "constraints": { "required": false } },
+    { "name": "target_code", "type": "string", "title": "Código departamental INE DPA", "constraints": { "required": false, "pattern": "^0[1-9]$" } },
+    { "name": "valid_from", "type": "string", "title": "Inicio de vigencia (fecha de observación verificada)", "constraints": { "required": true } },
+    { "name": "valid_to", "type": "string", "title": "Fin exclusivo de vigencia (vacío = abierto)" },
+    { "name": "cardinality", "type": "string", "title": "Cardinalidad XKOS", "constraints": { "required": true, "enum": ["1:1", "1:N", "N:1", "M:N", "1:0", "0:1"] } },
+    { "name": "rule_ref", "type": "string", "title": "Referencia a regla metodológica", "constraints": { "required": true } }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "schema_version": "0.4",
+  "concept_id": "services/seprec-empresas-api",
+  "resources": [
+    {
+      "id": "seprec-empresas-rest-api",
+      "access_kind": "data-service",
+      "endpoint_uri": "https://servicios.seprec.gob.bo/api/empresas/buscarEmpresas",
+      "conforms_to": "openapi-rest:3.1",
+      "resource_selector": "empresas/buscarEmpresas",
+      "supported_formats": [
+        "application/json"
+      ],
+      "capabilities": [
+        "filtered-search",
+        "record-detail"
+      ],
+      "contract_ref": "services/seprec-empresas-api.openapi.yaml",
+      "max_bytes_hint": 2097152,
+      "max_features_hint": 100,
+      "read_only": true,
+      "connector_id": "http-openapi-client"
+    }
+  ]
+}

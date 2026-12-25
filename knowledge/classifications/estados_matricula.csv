@@ -1,0 +1,3 @@
+id_estado_actualizacion,codigo_estado_actualizacion,nombre_estado_actualizacion,fuente_captura
+16,,MATRICULA RENOVADA,repo_file:example/result_426118_439571.json
+17,1,MATRICULA NO RENOVADA,repo_notebook:notebook/analisis_seprec.ipynb:225

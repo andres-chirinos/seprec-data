@@ -1,0 +1,13 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+  "primaryKey": ["id_parametrica"],
+  "fields": [
+    { "name": "categoria_codigo", "type": "string", "title": "Código de categoría", "constraints": { "required": true } },
+    { "name": "categoria_nombre", "type": "string", "title": "Nombre de categoría" },
+    { "name": "id_parametrica_categoria", "type": "string", "title": "ID paramétrico de categoría" },
+    { "name": "id_parametrica", "type": "string", "title": "ID paramétrico", "constraints": { "required": true } },
+    { "name": "codigo_parametrica", "type": "string", "title": "Código paramétrico", "constraints": { "required": true } },
+    { "name": "nombre_parametrica", "type": "string", "title": "Nombre paramétrico", "constraints": { "required": true } },
+    { "name": "fuente_captura", "type": "string", "title": "Fuente de captura" }
+  ]
+}

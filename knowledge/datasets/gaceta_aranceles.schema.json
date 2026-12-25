@@ -1,0 +1,10 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+  "fields": [
+    { "name": "categoria_nombre", "type": "string", "title": "Categoría", "description": "Nombre de la categoría tarifaria reportada por la API." },
+    { "name": "tipo_publicacion_nombre", "type": "string", "title": "Tipo de publicación", "description": "Concepto o tipo de acto sujeto a arancel." },
+    { "name": "monto_bs", "type": "string", "title": "Monto en bolivianos", "description": "Importe unitario publicado en bolivianos (cadena para preservar formato exacto)." },
+    { "name": "moneda", "type": "string", "title": "Moneda", "description": "Código de moneda (BOB)." },
+    { "name": "fuente_captura", "type": "string", "title": "Fuente de captura", "description": "Etiqueta de trazabilidad de la extracción." }
+  ]
+}

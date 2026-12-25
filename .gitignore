@@ -1,0 +1,28 @@
+# Teamwork / agent metadata
+.agents/
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.coverage
+
+# Extracted raw binaries and runtime checkpoints
+data/raw/pdfs/*.pdf
+data/raw/pdfs/.*.tmp
+data/raw/pdfs/*.tmp
+data/checkpoints/
+!data/.gitkeep
+!data/raw/pdfs/.gitkeep
+
+# Dashboard build and synced data
+dashboard/public/data/
+dashboard/dist/
+dashboard/node_modules/
+dashboard/.astro/
+
+# Scratch / archives
+tmp/
+*.tar.gz

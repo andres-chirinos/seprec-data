@@ -1,0 +1,9 @@
+id_tipo_unidad_economica,codigo_tipo_unidad_economica,nombre_tipo_unidad_economica,fuente_captura
+18,01,EMPRESA UNIPERSONAL,repo_file:example/result_426118_439571.json;repo_notebook:notebook/analisis_seprec.ipynb:225
+,,SOCIEDAD DE RESPONSABILIDAD LIMITADA,gh-pages:f281f5100f1782d8ecfd37763bf23bae65506099:data/por_tipo_ue.json
+,,SOCIEDAD ANONIMA,gh-pages:f281f5100f1782d8ecfd37763bf23bae65506099:data/por_tipo_ue.json
+,,SOCIEDAD CONSTITUIDA EN EL EXTRANJERO,gh-pages:f281f5100f1782d8ecfd37763bf23bae65506099:data/por_tipo_ue.json
+,,SOCIEDAD COLECTIVA,gh-pages:f281f5100f1782d8ecfd37763bf23bae65506099:data/por_tipo_ue.json
+,,SOCIEDAD EN COMANDITA SIMPLE,gh-pages:f281f5100f1782d8ecfd37763bf23bae65506099:data/por_tipo_ue.json
+,,SOCIEDAD ANONIMA MIXTA,gh-pages:f281f5100f1782d8ecfd37763bf23bae65506099:data/por_tipo_ue.json
+,,ENTIDAD FINANCIERA DE VIVIENDA,gh-pages:f281f5100f1782d8ecfd37763bf23bae65506099:data/por_tipo_ue.json

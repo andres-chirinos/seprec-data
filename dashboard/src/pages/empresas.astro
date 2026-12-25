@@ -1,0 +1,403 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import KpiStrip from '../components/KpiStrip.astro';
+import SortIcon from '../components/SortIcon.astro';
+import { loadSyncedJson, fmtNum, type ResumenData, type EmpresaItem } from '../lib/data';
+import { normalizeSearchText } from '../scripts/ui';
+
+const resumen = loadSyncedJson<ResumenData>('resumen.json');
+const empresas = loadSyncedJson<EmpresaItem[]>('empresas.json');
+
+const departamentos = [...new Set(empresas.map((e) => e.departamento).filter(Boolean))].sort();
+
+const kpiItems = [
+  { label: 'Empresas', value: fmtNum(resumen.kpis.empresasMuestra), detail: 'Unidades en la muestra' },
+  { label: 'Activas', value: fmtNum(resumen.kpis.empresasActivas), detail: 'Con operación vigente' },
+  { label: 'Pendientes', value: fmtNum(resumen.kpis.empresasPendientes), detail: 'En proceso de registro' },
+  { label: 'Renovadas', value: fmtNum(resumen.kpis.empresasRenovadas), detail: 'Matrícula al día' },
+];
+---
+
+<BaseLayout
+  title="Empresas"
+  description="Directorio resumido de empresas registradas en Bolivia sin datos de contacto privado."
+  currentPath="/empresas/"
+>
+  <PageHeader
+    eyebrow="Registro de Comercio"
+    title="Empresas"
+    subtitle="Consulta pública de unidades económicas registradas, estado de vigencia y actividad principal."
+    sourceLabel="Directorio de Empresas SEPREC · Muestra verificada"
+    updatedAt={resumen.actualizado}
+  />
+
+  <KpiStrip items={kpiItems} />
+
+  <section class="card" aria-labelledby="filtros-emp-titulo">
+    <div class="card-head">
+      <h2 id="filtros-emp-titulo">Filtros</h2>
+      <span class="card-meta">Sin exposición de teléfonos ni correos personales</span>
+    </div>
+    <search>
+      <form id="emp-filter-form" class="filter-form" method="GET" action="">
+        <div class="filter-grid">
+          <div class="form-field">
+            <label for="emp-q">Razón social o actividad</label>
+            <input
+              type="search"
+              id="emp-q"
+              name="q"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              enterkeyhint="search"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="emp-mat">Matrícula</label>
+            <input
+              type="text"
+              id="emp-mat"
+              name="matricula"
+              inputmode="numeric"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+            />
+            <span class="field-hint">Conserva ceros iniciales en matrículas antiguas.</span>
+          </div>
+
+          <div class="form-field">
+            <label for="emp-depto">Departamento</label>
+            <select id="emp-depto" name="departamento">
+              <option value="">Todos</option>
+              {departamentos.map((d) => (
+                <option value={d}>{d}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-block-end: 0;">
+          <fieldset class="filter-fieldset">
+            <legend>Estado</legend>
+            <div class="radio-row">
+              <label class="radio-option">
+                <input type="radio" name="estado" value="" checked />
+                <span>Todos</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="estado" value="Activa" />
+                <span>Activa</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="estado" value="Pendiente" />
+                <span>Pendiente</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset class="filter-fieldset">
+            <legend>Actualización</legend>
+            <div class="radio-row">
+              <label class="radio-option">
+                <input type="radio" name="actualizacion" value="" checked />
+                <span>Todas</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="actualizacion" value="Renovada" />
+                <span>Renovada</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="actualizacion" value="No renovada" />
+                <span>No renovada</span>
+              </label>
+            </div>
+          </fieldset>
+        </div>
+
+        <div class="filter-actions">
+          <div class="button-group">
+            <button class="btn-primary" type="submit">Filtrar</button>
+            <button class="btn-secondary" type="button" id="emp-reset-btn">Limpiar</button>
+          </div>
+          <p id="emp-status" class="results-status" role="status" aria-live="polite">
+            Mostrando {fmtNum(empresas.length)} de {fmtNum(empresas.length)} empresas.
+          </p>
+        </div>
+      </form>
+    </search>
+  </section>
+
+  <section class="card" aria-labelledby="directorio-emp-titulo">
+    <div class="card-head">
+      <h2 id="directorio-emp-titulo">Directorio</h2>
+      <span class="card-meta">Resumen público sin datos de contacto privado</span>
+    </div>
+
+    <div class="tabs" id="emp-tabs">
+      <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Vista de empresas">
+        <button type="button" role="tab" id="emp-tab-tabla" aria-selected="true" tabindex="0" focusgroupstart>Tabla</button>
+        <button type="button" role="tab" id="emp-tab-grafico" aria-selected="false" tabindex="-1">Gráfico</button>
+      </div>
+
+      <div class="tab-panels">
+        <div role="tabpanel" aria-labelledby="emp-tab-tabla" tabindex="0">
+          <div class="panel-inner">
+            <div tabindex="0" role="region" aria-labelledby="emp-table-caption" class="table-wrapper">
+              <table id="emp-table" class="editorial-table">
+                <caption id="emp-table-caption">Empresas registradas en la muestra verificada</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="emp-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Razón social</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="emp-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Matrícula</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="emp-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Estado</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="emp-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Actualización</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="emp-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Departamento</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col">Ficha</th>
+                  </tr>
+                </thead>
+                <tbody id="emp-tbody">
+                  {empresas.map((emp) => (
+                    <tr
+                      data-id={emp.id}
+                      data-estado={emp.estado}
+                      data-actualizacion={emp.actualizacion}
+                      data-departamento={emp.departamento}
+                      data-matricula={emp.matricula}
+                      data-matricula-anterior={emp.matriculaAnterior}
+                      data-search={normalizeSearchText(`${emp.razonSocial} ${emp.objetoSocial} ${emp.tipo} ${emp.municipio}`)}
+                    >
+                      <th scope="row" data-value={emp.razonSocial}>
+                        {emp.razonSocial}
+                        <span class="cell-sub">{emp.tipo}</span>
+                      </th>
+                      <td data-label="Matrícula" class="cell-code" data-value={emp.matricula || emp.matriculaAnterior}>
+                        {emp.matricula || emp.matriculaAnterior || 'Sin dato'}
+                        {!emp.matricula && emp.matriculaAnterior && <span class="cell-sub">Matrícula anterior</span>}
+                      </td>
+                      <td data-label="Estado" data-value={emp.estado}>
+                        <span class={emp.estado === 'Activa' ? 'badge badge-navy' : 'badge badge-terracotta'}>
+                          {emp.estado}
+                        </span>
+                      </td>
+                      <td data-label="Actualización" data-value={emp.actualizacion}>{emp.actualizacion}</td>
+                      <td data-label="Departamento" data-value={emp.departamento}>
+                        {emp.departamento}
+                        {emp.municipio && emp.municipio.toLowerCase() !== emp.departamento.toLowerCase() && (
+                          <span class="cell-sub">{emp.municipio}</span>
+                        )}
+                      </td>
+                      <td data-label="Ficha" class="cell-action">
+                        <button type="button" class="btn-link" data-open-emp={emp.id}>Ver</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div id="emp-empty" class="empty-state" hidden>
+              <strong>Sin coincidencias</strong>
+              Ninguna empresa de la muestra cumple con los filtros seleccionados.
+            </div>
+            <p id="emp-sort-status" class="visually-hidden" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div role="tabpanel" aria-labelledby="emp-tab-grafico" hidden="until-found">
+          <div class="panel-inner">
+            <div id="emp-chart" class="chart-box"></div>
+            <p class="card-note">Distribución departamental de las empresas filtradas.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <dialog id="empresa-dialog" closedby="any" aria-labelledby="emp-dialog-title">
+    <div class="dialog-head">
+      <h2 id="emp-dialog-title">Detalle</h2>
+      <button type="button" class="dialog-close" command="close" commandfor="empresa-dialog" aria-label="Cerrar detalle">
+        Cerrar
+      </button>
+    </div>
+    <div class="dialog-body" id="emp-dialog-body"></div>
+  </dialog>
+
+  <script>
+    import { enhanceSortableTable, normalizeSearchText, setTextElement } from '../scripts/ui';
+    import { renderHorizontalBars, PALETTE } from '../scripts/charts';
+    import type { EmpresaItem } from '../lib/data';
+
+    const baseUrl = (window as unknown as { __APP_BASE__?: string }).__APP_BASE__ || '/';
+    const form = document.getElementById('emp-filter-form') as HTMLFormElement | null;
+    const table = document.getElementById('emp-table') as HTMLTableElement | null;
+    const tbody = document.getElementById('emp-tbody');
+    const emptyEl = document.getElementById('emp-empty');
+    const statusEl = document.getElementById('emp-status');
+    const sortStatus = document.getElementById('emp-sort-status');
+    const chartEl = document.getElementById('emp-chart');
+    const dialog = document.getElementById('empresa-dialog') as HTMLDialogElement | null;
+    const dialogBody = document.getElementById('emp-dialog-body');
+    const resetBtn = document.getElementById('emp-reset-btn');
+
+    if (table) enhanceSortableTable(table, sortStatus);
+
+    let itemsById = new Map<string, EmpresaItem>();
+
+    function renderDetail(item: EmpresaItem) {
+      if (!dialogBody || !dialog) return;
+      dialogBody.replaceChildren();
+
+      const dl = document.createElement('dl');
+      dl.className = 'detail-dl';
+
+      const pairs: Array<[string, string, boolean]> = [
+        ['Razón social', item.razonSocial, true],
+        ['Tipo de unidad', item.tipo, false],
+        ['Estado', item.estado, false],
+        ['Actualización', item.actualizacion, false],
+        ['NIT', item.nit || 'Sin dato', false],
+        ['Matrícula', item.matricula || 'Sin dato', false],
+        ['Matrícula anterior', item.matriculaAnterior || 'Sin dato', false],
+        ['Departamento', item.departamento || 'Sin dato', false],
+        ['Municipio', item.municipio || 'Sin dato', false],
+        ['Provincia', item.provincia || 'Sin dato', false],
+        ['Último año', item.ultimoAnio || 'Sin dato', false],
+        ['Actividad', item.objetoSocial || 'Sin descripción registrada', true],
+      ];
+
+      for (const [label, value, span] of pairs) {
+        const wrap = document.createElement('div');
+        if (span) wrap.className = 'detail-span';
+        setTextElement(wrap, 'dt', label);
+        setTextElement(wrap, 'dd', value);
+        dl.appendChild(wrap);
+      }
+
+      dialogBody.appendChild(dl);
+      if (!dialog.open) dialog.showModal();
+    }
+
+    function applyFilters() {
+      if (!form || !tbody) return;
+      const fd = new FormData(form);
+      const q = normalizeSearchText(String(fd.get('q') || '').trim());
+      const mat = String(fd.get('matricula') || '').trim();
+      const depto = String(fd.get('departamento') || '');
+      const estado = String(fd.get('estado') || '');
+      const act = String(fd.get('actualizacion') || '');
+
+      const rows = Array.from(tbody.rows);
+      let visible = 0;
+      const deptoCounts = new Map<string, number>();
+
+      for (const row of rows) {
+        const okQ = !q || normalizeSearchText(row.dataset.search || '').includes(q);
+        const okMat =
+          !mat ||
+          (row.dataset.matricula || '').includes(mat) ||
+          (row.dataset.matriculaAnterior || '').includes(mat);
+        const okDepto = !depto || row.dataset.departamento === depto;
+        const okEst = !estado || row.dataset.estado === estado;
+        const okAct = !act || row.dataset.actualizacion === act;
+        const show = okQ && okMat && okDepto && okEst && okAct;
+        row.hidden = !show;
+        if (show) {
+          visible += 1;
+          const d = row.dataset.departamento || 'Sin departamento';
+          deptoCounts.set(d, (deptoCounts.get(d) || 0) + 1);
+        }
+      }
+
+      if (emptyEl) emptyEl.hidden = visible > 0;
+      if (table) table.hidden = visible === 0;
+      if (statusEl) {
+        statusEl.textContent = `Mostrando ${visible} de ${rows.length} empresas.`;
+      }
+
+      if (chartEl) {
+        const chartData = Array.from(deptoCounts.entries())
+          .sort((a, b) => b[1] - a[1])
+          .map(([label, value]) => ({ label, value, color: PALETTE.navy }));
+        renderHorizontalBars(chartEl, chartData, {
+          ariaLabel: 'Empresas filtradas por departamento',
+          marginLeft: 120,
+        });
+      }
+    }
+
+    async function init() {
+      const resp = await fetch(`${baseUrl}data/empresas.json`);
+      if (resp.ok) {
+        const items = (await resp.json()) as EmpresaItem[];
+        itemsById = new Map(items.map((i) => [i.id, i]));
+      }
+
+      document.querySelectorAll<HTMLButtonElement>('[data-open-emp]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = itemsById.get(btn.dataset.openEmp || '');
+          if (item) renderDetail(item);
+        });
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      const qInput = document.getElementById('emp-q') as HTMLInputElement | null;
+      const matInput = document.getElementById('emp-mat') as HTMLInputElement | null;
+      if (qInput && params.has('q')) qInput.value = params.get('q') || '';
+      if (matInput && params.has('matricula')) matInput.value = params.get('matricula') || '';
+
+      applyFilters();
+
+      if (form) {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          applyFilters();
+        });
+      }
+      if (qInput) {
+        qInput.addEventListener('keydown', (e: KeyboardEvent) => {
+          if (e.key === 'Enter' && e.isComposing) e.preventDefault();
+        });
+      }
+      if (resetBtn && form) {
+        resetBtn.addEventListener('click', () => {
+          form.reset();
+          if (window.location.search) {
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+          applyFilters();
+        });
+      }
+    }
+
+    init();
+  </script>
+</BaseLayout>

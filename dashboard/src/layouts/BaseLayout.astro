@@ -1,0 +1,225 @@
+---
+import '@fontsource/source-serif-4/latin-400.css';
+import '@fontsource/source-serif-4/latin-600.css';
+import '@fontsource/source-serif-4/latin-700.css';
+import '@fontsource/source-serif-4/latin-ext-400.css';
+import '@fontsource/source-serif-4/latin-ext-600.css';
+import '@fontsource/source-serif-4/latin-ext-700.css';
+import '@fontsource/inter/latin-400.css';
+import '@fontsource/inter/latin-500.css';
+import '@fontsource/inter/latin-600.css';
+import '@fontsource/inter/latin-ext-400.css';
+import '@fontsource/inter/latin-ext-500.css';
+import '@fontsource/inter/latin-ext-600.css';
+import '../styles/editorial.css';
+
+interface Props {
+  title: string;
+  description: string;
+  currentPath: string;
+}
+
+const { title, description, currentPath } = Astro.props;
+const base = import.meta.env.BASE_URL;
+
+const primaryLinks = [
+  { href: base, label: 'Resumen', match: '/' },
+  { href: `${base}publicaciones/`, label: 'Publicaciones', match: '/publicaciones/' },
+  { href: `${base}empresas/`, label: 'Empresas', match: '/empresas/' },
+  { href: `${base}territorio/`, label: 'Territorio', match: '/territorio/' },
+];
+
+const dataLink = { href: `${base}datos/`, label: 'Datos', match: '/datos/' };
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} — Registro Comercial Bolivia</title>
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+  </head>
+  <body>
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand-link" href={base}>
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>SEPREC</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Principal">
+          <button
+            class="menu-button"
+            type="button"
+            popovertarget="site-menu"
+            popovertargetaction="toggle"
+            aria-controls="site-menu"
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M2 4h12M2 8h12M2 12h12" />
+            </svg>
+            <span>Menú</span>
+          </button>
+
+          <ul id="site-menu" class="site-menu" popover="auto">
+            {primaryLinks.map((item) => (
+              <li>
+                <a
+                  href={item.href}
+                  aria-current={currentPath === item.match ? 'page' : undefined}
+                >
+                  {item.label}
+                </a>
+              </li>
+            ))}
+            <li aria-hidden="true" class="nav-divider"></li>
+            <li>
+              <a
+                href={dataLink.href}
+                aria-current={currentPath === dataLink.match ? 'page' : undefined}
+              >
+                {dataLink.label}
+              </a>
+            </li>
+          </ul>
+        </nav>
+
+        <div class="header-actions">
+          <button
+            class="action-button"
+            type="button"
+            command="show-modal"
+            commandfor="buscar-dialog"
+          >
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+              <circle cx="7" cy="7" r="4.5" />
+              <path d="M10.5 10.5L14 14" />
+            </svg>
+            <span>Buscar</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="contenido" class="container">
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>Observatorio abierto del registro comercial de Bolivia.</span>
+        <span>Fuente pública: Gaceta Electrónica de Comercio y Servicio Plurinacional de Registro de Comercio.</span>
+      </div>
+    </footer>
+
+    <dialog id="buscar-dialog" closedby="any" aria-labelledby="buscar-titulo">
+      <div class="dialog-head">
+        <h2 id="buscar-titulo">Buscar</h2>
+        <button
+          class="dialog-close"
+          type="button"
+          command="close"
+          commandfor="buscar-dialog"
+          aria-label="Cerrar búsqueda"
+        >
+          Cerrar
+        </button>
+      </div>
+      <div class="dialog-body">
+        <search>
+          <form id="global-search-form" class="filter-form" method="GET" action={`${base}publicaciones/`}>
+            <div class="form-field">
+              <label for="global-q">Razón social, título o palabra clave</label>
+              <input
+                type="search"
+                id="global-q"
+                name="q"
+                autofocus
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                enterkeyhint="search"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="global-mat">Matrícula comercial</label>
+              <input
+                type="text"
+                id="global-mat"
+                name="matricula"
+                inputmode="numeric"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+              />
+              <span class="field-hint">Conserva ceros iniciales en matrículas anteriores.</span>
+            </div>
+
+            <fieldset class="filter-fieldset">
+              <legend>Sección</legend>
+              <div class="radio-row">
+                <label class="radio-option">
+                  <input type="radio" name="destino" value="publicaciones" checked />
+                  <span>Publicaciones</span>
+                </label>
+                <label class="radio-option">
+                  <input type="radio" name="destino" value="empresas" />
+                  <span>Empresas</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="button-group">
+              <button class="btn-primary" type="submit">Consultar</button>
+              <button class="btn-secondary" type="button" command="close" commandfor="buscar-dialog">Cancelar</button>
+            </div>
+          </form>
+        </search>
+      </div>
+    </dialog>
+
+    <script define:vars={{ base }}>
+      window.__APP_BASE__ = base;
+    </script>
+
+    <script>
+      import { initGlobalShell } from '../scripts/ui';
+
+      initGlobalShell();
+
+      const globalForm = document.getElementById('global-search-form') as HTMLFormElement | null;
+      const globalQ = document.getElementById('global-q') as HTMLInputElement | null;
+
+      if (globalQ) {
+        globalQ.addEventListener('keydown', (e: KeyboardEvent) => {
+          if (e.key === 'Enter' && e.isComposing) {
+            e.preventDefault();
+          }
+        });
+      }
+
+      if (globalForm) {
+        globalForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const baseUrl = (window as unknown as { __APP_BASE__?: string }).__APP_BASE__ || '/';
+          const fd = new FormData(globalForm);
+          const rawDestino = String(fd.get('destino') || 'publicaciones');
+          const destino = rawDestino === 'empresas' ? 'empresas' : 'publicaciones';
+          const params = new URLSearchParams();
+          const q = String(fd.get('q') || '').trim();
+          const mat = String(fd.get('matricula') || '').trim();
+          if (q) params.set('q', q);
+          if (mat) params.set('matricula', mat);
+          const qs = params.toString();
+          window.location.href = `${baseUrl}${destino}/${qs ? `?${qs}` : ''}`;
+        });
+      }
+    </script>
+  </body>
+</html>

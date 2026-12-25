@@ -1,0 +1,34 @@
+name: seprec-data-processed
+title: Conjuntos de datos procesados — Gaceta Electrónica y Directorio SEPREC
+description: Contratos Data Package v2.0 y Table Schema v2.0 para las tablas procesadas alojadas en data/processed/.
+resources:
+  - name: gaceta_publicaciones
+    path: https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/gaceta_publicaciones.csv
+    format: csv
+    mediatype: text/csv
+    encoding: utf-8
+    schema: gaceta_publicaciones.schema.json
+  - name: gaceta_catalogos
+    path: https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/gaceta_catalogos.csv
+    format: csv
+    mediatype: text/csv
+    encoding: utf-8
+    schema: gaceta_catalogos.schema.json
+  - name: gaceta_aranceles
+    path: https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/gaceta_aranceles.csv
+    format: csv
+    mediatype: text/csv
+    encoding: utf-8
+    schema: gaceta_aranceles.schema.json
+  - name: gaceta_detalle_manifest
+    path: https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/gaceta_detalle_manifest.csv
+    format: csv
+    mediatype: text/csv
+    encoding: utf-8
+    schema: gaceta_detalle_manifest.schema.json
+  - name: seprec_empresas_resumen
+    path: https://raw.githubusercontent.com/andres-chirinos/seprec-data/main/data/processed/seprec_empresas_resumen.csv
+    format: csv
+    mediatype: text/csv
+    encoding: utf-8
+    schema: seprec_empresas_resumen.schema.json

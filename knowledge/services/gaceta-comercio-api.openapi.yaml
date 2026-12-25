@@ -1,0 +1,299 @@
+openapi: 3.1.0
+info:
+  title: API de la Gaceta Electrónica de Comercio (SEPREC)
+  version: "1.0.0"
+  summary: Endpoints REST de solo lectura consumidos por gacetadecomercio.gob.bo.
+  description: |
+    Especificación observada en el cliente web público de la Gaceta Electrónica de Comercio
+    de Bolivia (https://gacetadecomercio.gob.bo). Todas las solicitudes deben incluir la
+    cabecera `Origin: https://gacetadecomercio.gob.bo`.
+
+    Comportamiento operativo:
+    - `POST /publicaciones`: `limite` debe estar entre 10 y 100 (valores fuera de rango devuelven HTTP 400).
+    - `POST /publicaciones/catalogos/lista`: para las categorías `"3"` (MEMORIAS) y `"4"` (BALANCES)
+      el servicio puede responder HTTP 204 o cuerpo vacío al carecer de subcatálogo.
+    - Protección perimetral: las respuestas HTTP 403 (`cf-mitigated: challenge` / Turnstile)
+      o HTTP 429 deben manejarse de forma `fail-closed` guardando checkpoint y deteniendo la
+      ejecución (código de salida `42` en el CLI `seprec-data`).
+  contact:
+    name: Servicio Plurinacional de Registro de Comercio (SEPREC)
+    url: https://gacetadecomercio.gob.bo/
+servers:
+  - url: https://servicios.seprec.gob.bo/api
+    description: Gateway Kong detrás de Cloudflare (requiere Origin https://gacetadecomercio.gob.bo)
+paths:
+  /publicaciones:
+    post:
+      operationId: listarPublicaciones
+      summary: Buscar y paginar publicaciones comerciales
+      description: |
+        Devuelve publicaciones ordenadas con envoltorio `{finalizado, datos, mensaje}`.
+        Las filas no incluyen `categoria` ni `tipoPublicacion`, por lo que el extractor itera
+        por `(semestre, categoria, tipoPublicacion)` más una pasada general (`SIN_SUBTIPO`).
+      parameters:
+        - $ref: "#/components/parameters/OriginHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicacionesRequest"
+      responses:
+        "200":
+          description: Página de publicaciones obtenida con éxito.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicacionesResponse"
+        "400":
+          description: Error de validación (ej. `limite` menor que 10 o mayor que 100).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationErrorResponse"
+        "403":
+          description: "Reto Cloudflare Turnstile (`cf-mitigated: challenge`). Fallar de forma segura (`fail-closed`)."
+        "429":
+          description: Límite de tasa excedido (`Retry-After`). Fallar de forma segura (`fail-closed`).
+  /publicaciones/catalogos/lista:
+    post:
+      operationId: listarCatalogosSubtipos
+      summary: Listar subtipos paramétricos de una categoría
+      description: |
+        Retorna subtipos paramétricos para `"1"` (INSTRUMENTOS, 13 reportados) y `"2"`
+        (CONVOCATORIAS Y AVISOS, 9 reportados). Para `"3"` (MEMORIAS) y `"4"` (BALANCES)
+        puede devolver HTTP 204 o cuerpo vacío sin constituir error.
+      parameters:
+        - $ref: "#/components/parameters/OriginHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [codigo]
+              properties:
+                codigo:
+                  type: string
+                  enum: ["1", "2", "3", "4"]
+      responses:
+        "200":
+          description: Lista de subtipos paramétricos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogosResponse"
+        "204":
+          description: Sin subtipos definidos para la categoría solicitada (ej. `"3"` o `"4"`).
+        "403":
+          description: "Reto Cloudflare (`cf-mitigated: challenge`). Fallar de forma segura (`fail-closed`)."
+        "429":
+          description: Límite de tasa excedido. Fallar de forma segura (`fail-closed`).
+  /publicaciones/aranceles/lista:
+    get:
+      operationId: listarAranceles
+      summary: Obtener tarifario oficial de publicaciones
+      parameters:
+        - $ref: "#/components/parameters/OriginHeader"
+        - name: limite
+          in: query
+          required: false
+          description: "Tamaño de página; únicamente se observó `limite=50` en `aranceles/lista` (el rango `1..100` no ha sido sondeado en este endpoint)."
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Lista de aranceles por categoría y tipo de publicación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArancelesResponse"
+        "403":
+          description: "Reto Cloudflare (`cf-mitigated: challenge`). Fallar de forma segura (`fail-closed`)."
+        "429":
+          description: Límite de tasa excedido. Fallar de forma segura (`fail-closed`).
+  /publicaciones/{id}:
+    get:
+      operationId: obtenerDetallePublicacion
+      summary: Obtener detalle completo y documento PDF en Base64
+      description: |
+        Retorna metadatos adicionales (`codigoAnterior`, `textoCompleto`, `archivo`) y el
+        campo `documento` con el PDF codificado en Base64 (~6–8 MB por publicación).
+      parameters:
+        - $ref: "#/components/parameters/OriginHeader"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]+$"
+      responses:
+        "200":
+          description: Detalle de la publicación solicitada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicacionDetalleResponse"
+        "403":
+          description: "Reto Cloudflare (`cf-mitigated: challenge`). Fallar de forma segura (`fail-closed`)."
+        "429":
+          description: Límite de tasa excedido. Fallar de forma segura (`fail-closed`).
+components:
+  parameters:
+    OriginHeader:
+      name: Origin
+      in: header
+      required: true
+      schema:
+        type: string
+        const: https://gacetadecomercio.gob.bo
+      description: Cabecera de origen requerida por el gateway de SEPREC.
+  schemas:
+    PublicacionesRequest:
+      type: object
+      required: [pagina, limite]
+      properties:
+        fecha:
+          type: string
+          description: '"5" activa el filtro de rango personalizado (`fechaInicial`..`fechaFinal`).'
+          enum: ["", "1", "2", "3", "4", "5"]
+        fechaInicial:
+          type: string
+          description: Fecha inicial en formato YYYY-MM-DD (o cadena vacía).
+        fechaFinal:
+          type: string
+          description: Fecha final en formato YYYY-MM-DD (o cadena vacía).
+        categoria:
+          type: string
+          enum: ["", "1", "2", "3", "4"]
+        tipoPublicacion:
+          type: string
+          description: Código paramétrico de subtipo (ej. `"1001"`..`"1003"`, `"2000"`..`"2002"` o `""`).
+        matricula:
+          type: string
+        razonSocial:
+          type: string
+        texto:
+          type: string
+        resumen:
+          type: string
+        limite:
+          type: integer
+          minimum: 10
+          maximum: 100
+          default: 100
+        pagina:
+          type: integer
+          minimum: 1
+          default: 1
+    PublicacionRow:
+      type: object
+      required: [id, codigo, titulo, resumen, fechaPublicacion, empresa, fechaPublicacionFormato]
+      properties:
+        id: { type: string }
+        codigo: { type: string }
+        titulo: { type: string }
+        resumen: { type: string }
+        fechaPublicacion: { type: string, format: date-time }
+        fechaPublicacionFormato: { type: string }
+        empresa:
+          type: ["object", "null"]
+          properties:
+            matricula: { type: ["string", "null"] }
+            matriculaAnterior: { type: ["string", "null"] }
+            razonSocial: { type: ["string", "null"] }
+    PublicacionesResponse:
+      type: object
+      properties:
+        finalizado: { type: boolean }
+        mensaje: { type: string }
+        datos:
+          type: object
+          properties:
+            total: { type: integer }
+            filas:
+              type: array
+              items:
+                $ref: "#/components/schemas/PublicacionRow"
+    ValidationErrorResponse:
+      type: object
+      properties:
+        finalizado: { type: boolean, const: false }
+        codigo: { type: integer }
+        timestamp: { type: integer }
+        mensaje: { type: string }
+        datos:
+          type: object
+          properties:
+            errores:
+              type: array
+              items: { type: string }
+    CatalogoItem:
+      type: object
+      properties:
+        idParametrica: { type: integer }
+        codigoParametrica: { type: string }
+        nombreParametrica: { type: string }
+        idParametricaCategoria: { type: integer }
+        codigoParametricaCategoria: { type: string }
+        nombreParametricaCategoria: { type: string }
+    CatalogosResponse:
+      type: object
+      properties:
+        finalizado: { type: boolean }
+        mensaje: { type: string }
+        datos:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogoItem"
+    ArancelItem:
+      type: object
+      properties:
+        nombre: { type: string }
+        parametricaCategoria:
+          type: object
+          properties:
+            nombre: { type: string }
+        aranceles:
+          type: array
+          items:
+            type: object
+            properties:
+              monto: { type: ["number", "string"] }
+    ArancelesResponse:
+      type: object
+      properties:
+        finalizado: { type: boolean }
+        mensaje: { type: string }
+        datos:
+          description: Lista plana de aranceles o par `[items, total]` según versión observada.
+          oneOf:
+            - type: array
+              items:
+                $ref: "#/components/schemas/ArancelItem"
+            - type: array
+              prefixItems:
+                - type: array
+                  items:
+                    $ref: "#/components/schemas/ArancelItem"
+                - type: integer
+              minItems: 2
+              maxItems: 2
+              items: false
+    PublicacionDetalleResponse:
+      type: object
+      properties:
+        finalizado: { type: boolean }
+        mensaje: { type: string }
+        datos:
+          allOf:
+            - $ref: "#/components/schemas/PublicacionRow"
+            - type: object
+              properties:
+                codigoAnterior: { type: ["string", "null"] }
+                textoCompleto: { type: ["string", "null"] }
+                archivo: { type: ["string", "null"] }
+                documento: { type: ["string", "null"], description: "PDF codificado en Base64." }

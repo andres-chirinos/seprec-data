@@ -1,0 +1,24 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+  "primaryKey": ["id"],
+  "fields": [
+    { "name": "id", "type": "string", "title": "ID de publicación", "description": "Identificador numérico de la publicación consultada.", "constraints": { "required": true } },
+    { "name": "codigo", "type": "string", "title": "Código actual", "description": "Código visible de la publicación." },
+    { "name": "codigo_anterior", "type": "string", "title": "Código anterior", "description": "Código histórico cuando está presente." },
+    { "name": "titulo", "type": "string", "title": "Título", "description": "Título del acto comercial." },
+    { "name": "resumen", "type": "string", "title": "Resumen", "description": "Extracto textual del registro." },
+    { "name": "texto_completo", "type": "string", "title": "Texto completo", "description": "Cuerpo textual completo devuelto por GET /publicaciones/{id}." },
+    { "name": "fecha_publicacion", "type": "string", "title": "Fecha de publicación (ISO 8601)", "description": "Marca temporal UTC del acto." },
+    { "name": "fecha_publicacion_formato", "type": "string", "title": "Fecha de publicación (YYYY/MM/DD)", "description": "Fecha formateada por la API." },
+    { "name": "archivo_remoto", "type": "string", "title": "Ruta remota de archivo", "description": "Ruta interna del servidor reportada por la API en el campo archivo." },
+    { "name": "matricula", "type": "string", "title": "Matrícula actual", "description": "Identificador registral comercial actual preservado como cadena." },
+    { "name": "matricula_anterior", "type": "string", "title": "Matrícula anterior", "description": "Matrícula histórica preservada como cadena con ceros a la izquierda." },
+    { "name": "razon_social", "type": "string", "title": "Razón social", "description": "Nombre comercial o denominación de la empresa." },
+    { "name": "tiene_pdf", "type": "boolean", "title": "Contiene PDF", "description": "Indica si el detalle reportó documento PDF en Base64." },
+    { "name": "pdf_path", "type": "string", "title": "Ruta local del PDF", "description": "Ruta relativa bajo data/raw/pdfs/ cuando los bytes fueron decodificados." },
+    { "name": "sha256_pdf", "type": "string", "title": "SHA-256 del PDF", "description": "Resumen SHA-256 en hexadecimal de los bytes decodificados del PDF." },
+    { "name": "bytes_pdf", "type": "integer", "title": "Tamaño del PDF (bytes)", "description": "Cantidad exacta de bytes del PDF decodificado." },
+    { "name": "base64_length", "type": "integer", "title": "Longitud Base64", "description": "Longitud en caracteres del campo documento en Base64 observado en la respuesta." },
+    { "name": "fuente_captura", "type": "string", "title": "Fuente de captura", "description": "Etiqueta de trazabilidad del origen de la fila." }
+  ]
+}

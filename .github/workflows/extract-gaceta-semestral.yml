@@ -1,0 +1,415 @@
+name: Extract Gaceta Semestral
+
+on:
+  schedule:
+    # 1 de enero y 1 de julio a las 06:00 UTC (semestre recién cerrado)
+    - cron: '0 6 1 1,7 *'
+  workflow_dispatch:
+    inputs:
+      from_semester:
+        description: 'Semestre inicial (YYYY-H1 o YYYY-H2; vacío = último semestre cerrado)'
+        required: false
+        type: string
+        default: ''
+      to_semester:
+        description: 'Semestre final (YYYY-H1 o YYYY-H2; vacío = igual a from_semester)'
+        required: false
+        type: string
+        default: ''
+      overlap_days:
+        description: 'Días de solapamiento previo para upsert idempotente'
+        required: false
+        type: string
+        default: '30'
+      include_aranceles:
+        description: 'Incluir tarifario oficial de aranceles'
+        required: false
+        type: boolean
+        default: true
+      run_empresas:
+        description: 'Ejecutar también actualización en vivo del directorio de empresas'
+        required: false
+        type: boolean
+        default: false
+      limit:
+        description: 'Tamaño de página de POST /api/publicaciones (10..100)'
+        required: false
+        type: string
+        default: '100'
+      empresas_max_pages:
+        description: 'Máximo de páginas por filtro en actualización de empresas (>= 1)'
+        required: false
+        type: string
+        default: '50'
+      empresas_limit:
+        description: 'Tamaño de página de búsqueda de empresas (10..100)'
+        required: false
+        type: string
+        default: '100'
+      empresas_filtros:
+        description: 'Filtros alfanuméricos separados por coma para búsqueda de empresas'
+        required: false
+        type: string
+        default: 'a,e,i,o,u'
+
+permissions: {}
+
+concurrency:
+  group: extract-gaceta-semestral
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    name: Extract and sync SEPREC data
+    runs-on: ${{ fromJSON(vars.SEPREC_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 120
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.12'
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install locked dependencies
+        run: uv sync --frozen --no-dev
+
+      - name: Validate parameters and resolve semester range
+        id: params
+        env:
+          INPUT_FROM_SEMESTER: ${{ inputs.from_semester }}
+          INPUT_TO_SEMESTER: ${{ inputs.to_semester }}
+          INPUT_OVERLAP_DAYS: ${{ inputs.overlap_days }}
+          INPUT_INCLUDE_ARANCELES: ${{ inputs.include_aranceles }}
+          INPUT_RUN_EMPRESAS: ${{ inputs.run_empresas }}
+          INPUT_LIMIT: ${{ inputs.limit }}
+          INPUT_EMPRESAS_MAX_PAGES: ${{ inputs.empresas_max_pages }}
+          INPUT_EMPRESAS_LIMIT: ${{ inputs.empresas_limit }}
+          INPUT_EMPRESAS_FILTROS: ${{ inputs.empresas_filtros }}
+        run: |
+          uv run python - <<'PY'
+          import datetime as dt
+          import os
+          import re
+          import sys
+
+          sem_re = re.compile(r"^[0-9]{4}-H[12]$", re.ASCII)
+          digits_re = re.compile(r"^[0-9]+$", re.ASCII)
+          filtro_token_re = re.compile(r"^[A-Za-z0-9]+$", re.ASCII)
+
+          def last_closed_semester() -> str:
+              today = dt.datetime.now(dt.UTC).date()
+              if today.month <= 6:
+                  return f"{today.year - 1}-H2"
+              return f"{today.year}-H1"
+
+          def parse_bool_input(name: str, env_val: str | None, default: str) -> str:
+              raw = (env_val or "").strip().lower()
+              if raw == "":
+                  return default
+              if raw in ("true", "false"):
+                  return raw
+              sys.exit(f"Invalid {name}: {raw!r} (expected 'true', 'false', or empty)")
+
+          raw_from = (os.environ.get("INPUT_FROM_SEMESTER") or "").strip()
+          raw_to = (os.environ.get("INPUT_TO_SEMESTER") or "").strip()
+          raw_overlap = (os.environ.get("INPUT_OVERLAP_DAYS") or "30").strip()
+          raw_limit = (os.environ.get("INPUT_LIMIT") or "100").strip()
+          raw_emp_max_pages = (os.environ.get("INPUT_EMPRESAS_MAX_PAGES") or "50").strip()
+          raw_emp_limit = (os.environ.get("INPUT_EMPRESAS_LIMIT") or "100").strip()
+          raw_emp_filtros_env = os.environ.get("INPUT_EMPRESAS_FILTROS")
+          if raw_emp_filtros_env is None or raw_emp_filtros_env == "":
+              raw_emp_filtros = "a,e,i,o,u"
+          else:
+              raw_emp_filtros = raw_emp_filtros_env.strip()
+
+          if not raw_from and not raw_to:
+              sem_from = sem_to = last_closed_semester()
+          elif raw_from and not raw_to:
+              sem_from = sem_to = raw_from
+          elif raw_to and not raw_from:
+              sem_from = sem_to = raw_to
+          else:
+              sem_from, sem_to = raw_from, raw_to
+
+          for label, val in (("from_semester", sem_from), ("to_semester", sem_to)):
+              if not sem_re.fullmatch(val):
+                  sys.exit(f"Invalid {label}: {val!r} (expected ASCII YYYY-H1 or YYYY-H2)")
+
+          def sem_key(s: str) -> tuple[int, int]:
+              return (int(s[:4]), int(s[-1]))
+
+          if sem_key(sem_from) > sem_key(sem_to):
+              sys.exit(f"from_semester ({sem_from}) must be <= to_semester ({sem_to})")
+
+          if not digits_re.fullmatch(raw_overlap):
+              sys.exit(f"Invalid overlap_days: {raw_overlap!r} (expected ASCII non-negative integer)")
+          overlap = int(raw_overlap)
+
+          if not digits_re.fullmatch(raw_limit):
+              sys.exit(f"Invalid limit: {raw_limit!r} (expected ASCII integer 10..100)")
+          limit = int(raw_limit)
+          if not (10 <= limit <= 100):
+              sys.exit(f"Invalid limit: {limit} (API accepts 10..100)")
+
+          if not digits_re.fullmatch(raw_emp_max_pages):
+              sys.exit(f"Invalid empresas_max_pages: {raw_emp_max_pages!r} (expected ASCII integer >= 1)")
+          emp_max_pages = int(raw_emp_max_pages)
+          if emp_max_pages < 1:
+              sys.exit(f"Invalid empresas_max_pages: {emp_max_pages} (expected >= 1)")
+
+          if not digits_re.fullmatch(raw_emp_limit):
+              sys.exit(f"Invalid empresas_limit: {raw_emp_limit!r} (expected ASCII integer 10..100)")
+          emp_limit = int(raw_emp_limit)
+          if not (10 <= emp_limit <= 100):
+              sys.exit(f"Invalid empresas_limit: {emp_limit} (API accepts 10..100)")
+
+          emp_tokens = [tok.strip() for tok in raw_emp_filtros.split(",")]
+          if not emp_tokens or any(not filtro_token_re.fullmatch(tok) for tok in emp_tokens):
+              sys.exit(
+                  f"Invalid empresas_filtros: {raw_emp_filtros!r} "
+                  "(expected non-empty comma-separated ASCII alphanumeric tokens)"
+              )
+          emp_filtros = ",".join(emp_tokens)
+
+          inc_ar = parse_bool_input("include_aranceles", os.environ.get("INPUT_INCLUDE_ARANCELES"), "true")
+          run_emp = parse_bool_input("run_empresas", os.environ.get("INPUT_RUN_EMPRESAS"), "false")
+
+          out_path = os.environ["GITHUB_OUTPUT"]
+          with open(out_path, "a", encoding="utf-8") as fh:
+              fh.write(f"from_semester={sem_from}\n")
+              fh.write(f"to_semester={sem_to}\n")
+              fh.write(f"overlap_days={overlap}\n")
+              fh.write(f"limit={limit}\n")
+              fh.write(f"include_aranceles={inc_ar}\n")
+              fh.write(f"run_empresas={run_emp}\n")
+              fh.write(f"empresas_max_pages={emp_max_pages}\n")
+              fh.write(f"empresas_limit={emp_limit}\n")
+              fh.write(f"empresas_filtros={emp_filtros}\n")
+
+          print(
+              f"Resolved extraction: {sem_from}..{sem_to}, overlap_days={overlap}, "
+              f"limit={limit}, include_aranceles={inc_ar}, run_empresas={run_emp}, "
+              f"empresas_max_pages={emp_max_pages}, empresas_limit={emp_limit}, "
+              f"empresas_filtros={emp_filtros}"
+          )
+          PY
+
+      - name: Run Gaceta extraction
+        id: extract_gaceta
+        env:
+          FROM_SEMESTER: ${{ steps.params.outputs.from_semester }}
+          TO_SEMESTER: ${{ steps.params.outputs.to_semester }}
+          OVERLAP_DAYS: ${{ steps.params.outputs.overlap_days }}
+          LIMIT: ${{ steps.params.outputs.limit }}
+          INCLUDE_ARANCELES: ${{ steps.params.outputs.include_aranceles }}
+        run: |
+          args=(
+            gaceta
+            --from-semester "$FROM_SEMESTER"
+            --to-semester "$TO_SEMESTER"
+            --overlap-days "$OVERLAP_DAYS"
+            --limit "$LIMIT"
+            --out-dir data/processed
+            --checkpoint data/checkpoints/gaceta.json
+          )
+          if [ "$INCLUDE_ARANCELES" = "true" ]; then
+            args+=(--include-aranceles)
+          fi
+
+          set +e
+          uv run seprec-data "${args[@]}"
+          rc=$?
+          set -e
+
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" -eq 42 ]; then
+            echo "::warning::Gaceta extraction stopped fail-closed (exit 42): HTTP 403 / Cloudflare challenge detected. Checkpoint preserved; configure repository variable SEPREC_RUNNER to run from an authorized IP."
+            {
+              echo "### Extracción de Gaceta detenida (HTTP 403 / reto Cloudflare)"
+              echo ""
+              echo "- Código de salida: \`42\` (detención segura *fail-closed*, sin evasión de retos)."
+              echo "- Rango solicitado: \`${FROM_SEMESTER}\` a \`${TO_SEMESTER}\`."
+              echo "- El archivo de checkpoint (\`data/checkpoints/\`) se publica como artefacto temporal por 7 días."
+              echo "- No se realizaron commits sobre \`data/processed/\` ni \`knowledge/\`."
+              echo "- Para reanudar desde una IP autorizada, defina la variable de repositorio \`SEPREC_RUNNER\` (p. ej. \`[\"self-hosted\", \"linux\"]\`)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 42
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error::Gaceta extraction failed with exit code $rc."
+            exit "$rc"
+          fi
+
+      - name: Run optional live Empresas update
+        id: extract_empresas
+        if: steps.extract_gaceta.outputs.rc == '0' && steps.params.outputs.run_empresas == 'true'
+        env:
+          EMPRESAS_MAX_PAGES: ${{ steps.params.outputs.empresas_max_pages }}
+          EMPRESAS_LIMIT: ${{ steps.params.outputs.empresas_limit }}
+          EMPRESAS_FILTROS: ${{ steps.params.outputs.empresas_filtros }}
+        run: |
+          set +e
+          uv run seprec-data empresas \
+            --mode live \
+            --limit "$EMPRESAS_LIMIT" \
+            --max-pages "$EMPRESAS_MAX_PAGES" \
+            --filtros "$EMPRESAS_FILTROS" \
+            --out-dir data/processed \
+            --checkpoint data/checkpoints/empresas.json
+          emp_rc=$?
+          set -e
+
+          echo "rc=$emp_rc" >> "$GITHUB_OUTPUT"
+          if [ "$emp_rc" -eq 42 ]; then
+            echo "::warning::Empresas extraction stopped fail-closed (exit 42): HTTP 403 / Cloudflare challenge detected. Checkpoint preserved; configure repository variable SEPREC_RUNNER."
+            {
+              echo "### Actualización de Empresas detenida (HTTP 403 / reto Cloudflare)"
+              echo ""
+              echo "- Código de salida: \`42\` (detención segura *fail-closed*)."
+              echo "- No se realizaron commits sobre \`data/processed/\` ni \`knowledge/\`."
+              echo "- Defina \`SEPREC_RUNNER\` para ejecutar desde una IP autorizada."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 42
+          elif [ "$emp_rc" -ne 0 ]; then
+            echo "::error::Empresas extraction failed with exit code $emp_rc."
+            exit "$emp_rc"
+          fi
+
+      - name: Synchronize ODKN checksums and validate CSV hygiene
+        if: steps.extract_gaceta.outputs.rc == '0'
+        run: uv run seprec-data sync-odkn --knowledge-dir knowledge --data-dir data/processed
+
+      - name: Commit and push updated data and metadata
+        if: steps.extract_gaceta.outputs.rc == '0'
+        env:
+          FROM_SEMESTER: ${{ steps.params.outputs.from_semester }}
+          TO_SEMESTER: ${{ steps.params.outputs.to_semester }}
+        run: |
+          set -o pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -- data/processed/ knowledge/
+
+          staged_list=""
+          staged_raw=""
+          trap 'rm -f -- ${staged_list:+"$staged_list"} ${staged_raw:+"$staged_raw"}' EXIT
+          staged_list="$(mktemp)"
+          staged_raw="$(mktemp)"
+
+          set +e
+          git -c core.quotepath=false diff --cached --name-only -z > "$staged_list"
+          diff_rc=$?
+          set -e
+          if [ "$diff_rc" -ne 0 ]; then
+            echo "::error::Failed to inspect staged paths (exit $diff_rc)."
+            git reset || true
+            exit "$diff_rc"
+          fi
+
+          set +e
+          grep -zqiE '(\.pdf$|^data/checkpoints/|^data/raw/pdfs/)' "$staged_list"
+          guard_rc=$?
+          set -e
+          if [ "$guard_rc" -eq 0 ]; then
+            echo "::error::Refusing to commit forbidden paths (PDF, checkpoints, or raw binaries)."
+            git reset || true
+            exit 1
+          elif [ "$guard_rc" -ne 1 ]; then
+            echo "::error::Failed to inspect staged paths (exit $guard_rc)."
+            git reset || true
+            exit "$guard_rc"
+          fi
+
+          set +e
+          git -c core.quotepath=false diff --cached --raw -z > "$staged_raw"
+          raw_rc=$?
+          set -e
+          if [ "$raw_rc" -ne 0 ]; then
+            echo "::error::Failed to inspect staged file modes (exit $raw_rc)."
+            git reset || true
+            exit "$raw_rc"
+          fi
+
+          set +e
+          grep -zqE '^:[0-7]{6} (120000|160000) [0-9a-f]+ [0-9a-f]+ [ACMRT][0-9]*$' "$staged_raw"
+          sym_rc=$?
+          set -e
+          if [ "$sym_rc" -eq 0 ]; then
+            echo "::error::Refusing to commit staged symlink or gitlink."
+            git reset || true
+            exit 1
+          elif [ "$sym_rc" -ne 1 ]; then
+            echo "::error::Failed to inspect staged file modes (exit $sym_rc)."
+            git reset || true
+            exit "$sym_rc"
+          fi
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          BRANCH="$(git symbolic-ref --quiet --short HEAD)" || {
+            echo "::error::Detached HEAD; refusing to push."
+            exit 1
+          }
+
+          git commit -m "data(gaceta): semiannual sync ${FROM_SEMESTER}..${TO_SEMESTER}"
+
+          # Note: pushes made with the default GITHUB_TOKEN do not trigger downstream
+          # on: push workflows (validate.yml / deploy-pages.yml) automatically.
+          pushed=0
+          for attempt in 1 2; do
+            if git push origin "HEAD:$BRANCH"; then
+              pushed=1
+              break
+            fi
+            if [ "$attempt" -eq 2 ]; then
+              break
+            fi
+            echo "::warning::git push failed (attempt $attempt); rebasing onto origin/$BRANCH and retrying."
+            if ! git pull --rebase --autostash origin "$BRANCH"; then
+              git rebase --abort || true
+              echo "::error::Rebase conflict while syncing with origin/$BRANCH; aborting push."
+              exit 1
+            fi
+          done
+          if [ "$pushed" -ne 1 ]; then
+            echo "::error::Failed to push sync commit to origin/$BRANCH after 2 attempts."
+            exit 1
+          fi
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Sincronización publicada en \`${BRANCH}\`"
+              echo ""
+              echo "- Rango: \`${FROM_SEMESTER}\` a \`${TO_SEMESTER}\`."
+              echo "- Nota: los pushes hechos con el \`GITHUB_TOKEN\` por defecto no disparan automáticamente los workflows \`on: push\` (\`validate.yml\` ni \`deploy-pages.yml\`); dispárelos manualmente o use un token de GitHub App/PAT si se requiere despliegue automático."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Check for checkpoint files
+        id: check_ckpt
+        if: always()
+        run: |
+          if [ -d data/checkpoints ] && [ -n "$(find data/checkpoints -type f 2>/dev/null)" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload checkpoints artifact (7 days)
+        if: always() && steps.check_ckpt.outputs.exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: seprec-checkpoints-${{ github.run_id }}
+          path: data/checkpoints/
+          retention-days: 7
+          if-no-files-found: ignore

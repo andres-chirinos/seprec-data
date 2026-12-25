@@ -1,0 +1,10 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+  "primaryKey": ["nombre_tipo_unidad_economica"],
+  "fields": [
+    { "name": "id_tipo_unidad_economica", "type": "string", "title": "ID numérico SEPREC (vacío si no fue observado en JSON crudo)" },
+    { "name": "codigo_tipo_unidad_economica", "type": "string", "title": "Código corto SEPREC (vacío si no fue observado en JSON crudo)" },
+    { "name": "nombre_tipo_unidad_economica", "type": "string", "title": "Denominación de forma jurídica", "constraints": { "required": true } },
+    { "name": "fuente_captura", "type": "string", "title": "Fuente verificada de observación" }
+  ]
+}

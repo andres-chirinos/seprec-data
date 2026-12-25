@@ -1,0 +1,10 @@
+name: seprec-crosswalks
+title: Crosswalks longitudinales — SEPREC hacia INE DPA
+description: Contratos Data Package v2.0 y Table Schema v2.0 para correspondencias departamentales verificadas.
+resources:
+  - name: departamentos_seprec_a_ine_dpa
+    path: departamentos_seprec_a_ine_dpa.csv
+    format: csv
+    mediatype: text/csv
+    encoding: utf-8
+    schema: departamentos_seprec_a_ine_dpa.schema.json

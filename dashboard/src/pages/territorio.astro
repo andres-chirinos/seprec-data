@@ -1,0 +1,321 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import KpiStrip from '../components/KpiStrip.astro';
+import SortIcon from '../components/SortIcon.astro';
+import { loadSyncedJson, fmtNum, type ResumenData, type TerritorioItem } from '../lib/data';
+
+const resumen = loadSyncedJson<ResumenData>('resumen.json');
+const territorio = loadSyncedJson<TerritorioItem[]>('territorio.json');
+
+const inicial = territorio.find((d) => d.empresas > 0) || territorio[0] || null;
+const sinRegistros = territorio.filter((d) => d.empresas === 0).length;
+const numerosEs: Record<number, string> = {
+  2: 'dos',
+  3: 'tres',
+  4: 'cuatro',
+  5: 'cinco',
+  6: 'seis',
+  7: 'siete',
+  8: 'ocho',
+  9: 'nueve',
+};
+const notaGraficoTerritorio =
+  territorio.length === 0
+    ? 'Conteo de empresas en la muestra por departamento; no existen registros departamentales disponibles en este corte.'
+    : sinRegistros === 0
+      ? 'Conteo de empresas en la muestra por departamento; todos los departamentos presentan registros en este corte.'
+      : sinRegistros === territorio.length
+        ? 'Conteo de empresas en la muestra por departamento; ningún departamento presenta registros en este corte.'
+        : sinRegistros === 1
+          ? 'Conteo de empresas en la muestra por departamento; el departamento restante no presenta registros en este corte.'
+          : `Conteo de empresas en la muestra por departamento; los ${numerosEs[sinRegistros] ?? sinRegistros} departamentos restantes no presentan registros en este corte.`;
+
+const kpiItems = [
+  { label: 'Departamentos', value: fmtNum(territorio.length), detail: 'División territorial oficial' },
+  { label: 'Observados', value: fmtNum(resumen.kpis.departamentosConDatos), detail: 'Con registros en la muestra' },
+  { label: 'Empresas', value: fmtNum(resumen.kpis.empresasMuestra), detail: 'Total del directorio en muestra' },
+  { label: 'Activas', value: fmtNum(resumen.kpis.empresasActivas), detail: 'Con operación vigente' },
+];
+---
+
+<BaseLayout
+  title="Territorio"
+  description="Distribución departamental de las empresas observadas en Bolivia con cartografía local."
+  currentPath="/territorio/"
+>
+  <PageHeader
+    eyebrow="Distribución territorial · Bolivia"
+    title="Territorio"
+    subtitle="Presencia departamental de las empresas incluidas en la muestra verificada sobre los nueve departamentos."
+    sourceLabel="Registro de Comercio y cartografía GeoBolivia (Dominio Público)"
+    updatedAt={resumen.actualizado}
+  />
+
+  <KpiStrip items={kpiItems} />
+
+  <div class="grid-map">
+    <section class="card" aria-labelledby="mapa-titulo">
+      <div class="card-head">
+        <h2 id="mapa-titulo">Mapa</h2>
+        <span class="card-meta">Empresas registradas por departamento</span>
+      </div>
+      <figure class="map-figure">
+        <div id="bolivia-map" class="chart-box" aria-live="off">
+          <p class="card-note">Cargando mapa departamental…</p>
+        </div>
+        <div class="map-legend" aria-label="Leyenda del mapa">
+          <span class="legend-item">
+            <span class="legend-swatch" style="background: #F2F1EC;"></span>
+            <span>Sin registros</span>
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch" style="background: #BDD2E0;"></span>
+            <span>Bajo (&lt; 40 % del mayor)</span>
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch" style="background: #7FA4BC;"></span>
+            <span>Medio (40–69,9 % del mayor)</span>
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch" style="background: #1D4E6E;"></span>
+            <span>Alto (≥ 70 % del mayor)</span>
+          </span>
+        </div>
+        <figcaption>
+          Cartografía departamental simplificada de Bolivia almacenada localmente sin servidores externos. Seleccione un departamento para ver su ficha.
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="card" aria-labelledby="depto-ficha-titulo">
+      <div class="card-head">
+        <h2 id="depto-ficha-titulo">Departamento</h2>
+        <span class="card-meta" id="dept-selected-code">
+          {inicial ? `${inicial.sigla} · Código ${inicial.codigo}` : 'Sin dato'}
+        </span>
+      </div>
+      {inicial ? (
+        <>
+          <p id="dept-selected-name" style="font-family: var(--font-serif); font-size: 1.55rem; font-weight: 600; margin-block-end: 1rem;">
+            {inicial.departamento}
+          </p>
+          <dl class="dept-detail-list" id="dept-detail-dl">
+            <div class="dept-detail-item">
+              <dt>Capital</dt>
+              <dd id="d-capital">{inicial.capital}</dd>
+            </div>
+            <div class="dept-detail-item">
+              <dt>Empresas</dt>
+              <dd id="d-empresas">{fmtNum(inicial.empresas)}</dd>
+            </div>
+            <div class="dept-detail-item">
+              <dt>Activas</dt>
+              <dd id="d-activas">{fmtNum(inicial.activas)}</dd>
+            </div>
+            <div class="dept-detail-item">
+              <dt>Pendientes</dt>
+              <dd id="d-pendientes">{fmtNum(inicial.pendientes)}</dd>
+            </div>
+            <div class="dept-detail-item">
+              <dt>Población</dt>
+              <dd id="d-poblacion">{fmtNum(inicial.poblacion)}</dd>
+            </div>
+            <div class="dept-detail-item">
+              <dt>Superficie</dt>
+              <dd id="d-superficie">{fmtNum(inicial.superficieKm2)} km²</dd>
+            </div>
+          </dl>
+          <p class="card-note" id="dept-selected-note" style="margin-block-start: 1.25rem;">
+            {inicial.empresas > 0
+              ? `Representa el ${inicial.porcentaje.toFixed(1).replace('.', ',')} % de las empresas incluidas en esta muestra.`
+              : 'Sin registros capturados en esta muestra inicial.'}
+          </p>
+        </>
+      ) : (
+        <div class="empty-state">
+          <strong>Sin datos territoriales</strong>
+          No se encontraron registros departamentales disponibles en este corte.
+        </div>
+      )}
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="departamentos-titulo">
+    <div class="card-head">
+      <h2 id="departamentos-titulo">Departamentos</h2>
+      <span class="card-meta">Comparativo de los nueve departamentos</span>
+    </div>
+
+    <div class="tabs" id="ter-tabs">
+      <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Vista departamental">
+        <button type="button" role="tab" id="ter-tab-tabla" aria-selected="true" tabindex="0" focusgroupstart>Tabla</button>
+        <button type="button" role="tab" id="ter-tab-grafico" aria-selected="false" tabindex="-1">Gráfico</button>
+      </div>
+
+      <div class="tab-panels">
+        <div role="tabpanel" aria-labelledby="ter-tab-tabla" tabindex="0">
+          <div class="panel-inner">
+            <div tabindex="0" role="region" aria-labelledby="ter-table-caption" class="table-wrapper table-auto-height">
+              <table id="ter-table" class="editorial-table">
+                <caption id="ter-table-caption">Indicadores de muestra y contexto demográfico por departamento</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="ter-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Departamento</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="ter-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Capital</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="number">
+                      <button type="button" commandfor="ter-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Empresas</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="number">
+                      <button type="button" commandfor="ter-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Activas</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="number">
+                      <button type="button" commandfor="ter-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Pendientes</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="number">
+                      <button type="button" commandfor="ter-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Población</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                    <th scope="col" data-type="number">
+                      <button type="button" commandfor="ter-table" command="--sort" class="sort-btn" aria-description="Ordenable">
+                        <span>Participación</span>
+                        <SortIcon />
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {territorio.map((d) => (
+                    <tr>
+                      <th scope="row" data-value={d.departamento}>
+                        {d.departamento}
+                        <span class="cell-sub">{d.sigla} · Código {d.codigo}</span>
+                      </th>
+                      <td data-label="Capital" data-value={d.capital}>{d.capital}</td>
+                      <td data-label="Empresas" class="cell-num" data-value={String(d.empresas)}>
+                        {d.empresas > 0 ? (
+                          <span class="badge badge-navy">{fmtNum(d.empresas)}</span>
+                        ) : (
+                          <span class="badge badge-neutral">Sin registros</span>
+                        )}
+                      </td>
+                      <td data-label="Activas" class="cell-num" data-value={String(d.activas)}>{fmtNum(d.activas)}</td>
+                      <td data-label="Pendientes" class="cell-num" data-value={String(d.pendientes)}>{fmtNum(d.pendientes)}</td>
+                      <td data-label="Población" class="cell-num" data-value={String(d.poblacion)}>{fmtNum(d.poblacion)}</td>
+                      <td data-label="Participación" class="cell-num" data-value={String(d.porcentaje)}>
+                        {d.porcentaje.toFixed(1).replace('.', ',')} %
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p id="ter-sort-status" class="visually-hidden" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div role="tabpanel" aria-labelledby="ter-tab-grafico" hidden="until-found">
+          <div class="panel-inner">
+            <div id="ter-chart" class="chart-box"></div>
+            <p class="card-note">{notaGraficoTerritorio}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    import { enhanceSortableTable, formatNumberEs } from '../scripts/ui';
+    import { renderBoliviaChoropleth, renderEmptyNotice, renderHorizontalBars, PALETTE, type DeptDatum } from '../scripts/charts';
+
+    const baseUrl = (window as unknown as { __APP_BASE__?: string }).__APP_BASE__ || '/';
+    const mapEl = document.getElementById('bolivia-map');
+    const chartEl = document.getElementById('ter-chart');
+    const table = document.getElementById('ter-table') as HTMLTableElement | null;
+    const sortStatus = document.getElementById('ter-sort-status');
+
+    if (table) enhanceSortableTable(table, sortStatus);
+
+    function showDept(dept: DeptDatum) {
+      const set = (id: string, text: string) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      set('dept-selected-code', `${dept.sigla} · Código ${dept.codigo}`);
+      set('dept-selected-name', dept.departamento);
+      set('d-capital', dept.capital);
+      set('d-empresas', formatNumberEs(dept.empresas));
+      set('d-activas', formatNumberEs(dept.activas));
+      set('d-pendientes', formatNumberEs(dept.pendientes));
+      set('d-poblacion', formatNumberEs(dept.poblacion));
+      set('d-superficie', `${formatNumberEs(dept.superficieKm2)} km²`);
+      set(
+        'dept-selected-note',
+        dept.empresas > 0
+          ? `Representa el ${dept.porcentaje.toFixed(1).replace('.', ',')} % de las empresas incluidas en esta muestra.`
+          : 'Sin registros capturados en esta muestra inicial.',
+      );
+    }
+
+    async function init() {
+      const resp = await fetch(`${baseUrl}data/territorio.json`);
+      if (!resp.ok) return;
+      const rows = (await resp.json()) as DeptDatum[];
+      let selectedCode = rows.find((r) => r.empresas > 0)?.codigo || rows[0]?.codigo;
+
+      const drawMap = () => {
+        if (!mapEl) return;
+        if (!rows.length) {
+          renderEmptyNotice(mapEl, 'No existen registros departamentales disponibles para mostrar el mapa.');
+          return;
+        }
+        renderBoliviaChoropleth(mapEl, rows, {
+          selectedCode,
+          onSelect: (dept) => {
+            selectedCode = dept.codigo;
+            showDept(dept);
+            drawMap();
+          },
+        });
+      };
+
+      drawMap();
+
+      if (chartEl) {
+        const ordered = [...rows].sort((a, b) => b.empresas - a.empresas || a.departamento.localeCompare(b.departamento));
+        renderHorizontalBars(
+          chartEl,
+          ordered.map((d) => ({
+            label: d.departamento,
+            value: d.empresas,
+            color: d.empresas > 0 ? PALETTE.navy : PALETTE.mapEmpty,
+          })),
+          { ariaLabel: 'Empresas registradas en la muestra por departamento', marginLeft: 112 },
+        );
+      }
+    }
+
+    init();
+  </script>
+</BaseLayout>
