@@ -649,6 +649,53 @@ main {
   border-radius: 2px;
 }
 
+.legend-swatch-dot {
+  border-radius: 999px;
+}
+
+.coord-controls {
+  margin-block-end: 0.9rem;
+}
+
+.coord-controls .filter-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+}
+
+@media (max-width: 640px) {
+  .coord-controls .filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.coord-focus-row {
+  cursor: pointer;
+}
+
+.coord-focus-row:hover {
+  background: var(--bg-page);
+}
+
+.coord-focus-row.is-selected {
+  background: var(--accent-navy-soft);
+}
+
+.coord-focus-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.coord-focus-btn:hover {
+  color: var(--accent-navy);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .map-figure {
   margin: 0;
 }

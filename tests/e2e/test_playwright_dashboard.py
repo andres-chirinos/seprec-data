@@ -218,3 +218,21 @@ def test_pw10_visual_screenshots_desktop_and_mobile_saved(
     for shot in shots:
         p = Path(shot)
         assert p.is_file() and p.stat().st_size > 1024, f"Missing/empty screenshot {p}"
+
+
+@pytest.mark.tier3
+@pytest.mark.playwright
+def test_pw11_coordinate_concentration_map_layers_and_filter(
+    pw_report: dict[str, Any],
+) -> None:
+    coord = pw_report["pw11_coord_map"]
+    assert coord["svg_present"] is True, "#bolivia-coords-map must render an inline SVG"
+    assert coord["svg_nan_hits"] == [], f"Coordinate map SVG contains NaN/Infinity: {coord['svg_nan_hits']}"
+    layers = coord["layers_checked"]
+    for layer in ("concentracion", "agrupacion", "ubicaciones"):
+        assert layer in layers, f"Missing layer toggle {layer!r} in coordinate map"
+        assert layers[layer]["svg_ok"] is True, f"Layer {layer!r} failed SVG integrity check"
+        assert layers[layer]["circle_count"] >= 1, f"Layer {layer!r} rendered no coordinate circles"
+    assert coord["dept_filter_empty_ok"] is True, (
+        f"Unexpected empty-department filter message: {coord['dept_filter_status']!r}"
+    )
