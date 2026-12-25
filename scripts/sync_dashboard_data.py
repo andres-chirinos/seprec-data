@@ -39,12 +39,12 @@ EMAIL_VALUE_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 # 1.(+591) 7012 3456, Ref.+591 7012 3456, Ref.1.Cel. 7012 3456, and Cel.70123456 fail closed.
 BOLIVIAN_MOBILE_RE = re.compile(
     r"(?:"
-    r"(?:\(\+?591\)|(?<!\d)\+591|(?<!\d)(?<!\d\.)591)(?>[\s\-\u2013]*)"
-    r"(?:[67]\d{3}[\s\-\u2013]?\d{4}|[67]\d{2}[\s\-\u2013]\d{5})"
+    r"(?:\(\+?591\)|(?<!\d)\+591|(?<!\d)(?<!\d\.)591)(?>[\s\-\u2013\u2014]*)"
+    r"(?:[67]\d{3}[\s\-\u2013\u2014]?\d{4}|[67]\d{2}[\s\-\u2013\u2014]\d{5})"
     r"|(?<!\d)(?<!\d\.)[67]\d{7}"
     r"|(?<![A-Za-zÀ-ÿ])(?:celular|tel[eé]fono|telf|cel|tel|m[oó]vil|whatsapp|wsp)"
     r"(?:\.(?>\s*)(?:[:#-](?>\s*))?|(?>\s*)[:#-](?>\s*)|(?>\s+))"
-    r"[67](?:\d{3}[\s\-\u2013]\d{4}|\d{2}[\s\-\u2013]\d{5})"
+    r"[67](?:\d{3}[\s\-\u2013\u2014]\d{4}|\d{2}[\s\-\u2013\u2014]\d{5})"
     r")(?!\d)",
     re.IGNORECASE,
 )
@@ -490,14 +490,30 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
             if raw_nombre
             else CATEGORY_LABELS.get(c, "")
         )
+        reportados = safe_int(row.get("subtipos_reportados"), 0)
+        capturados = safe_int(row.get("subtipos_capturados"), 0)
+        observado_total = safe_int(row.get("publicaciones_observadas_task34"), 0)
         prev = cat_meta_lookup.get(c)
-        if prev is not None and prev["nombre"]:
-            nombre = prev["nombre"]
+        if prev is not None:
+            if prev["nombre"]:
+                nombre = prev["nombre"]
+            if not clean_str(row.get("subtipos_reportados")) or (
+                reportados <= 0 and prev["reportados"] > 0
+            ):
+                reportados = prev["reportados"]
+            if not clean_str(row.get("subtipos_capturados")) or (
+                capturados <= 0 and prev["capturados"] > 0
+            ):
+                capturados = prev["capturados"]
+            if not clean_str(row.get("publicaciones_observadas_task34")) or (
+                observado_total <= 0 and prev["observadoTotal"] > 0
+            ):
+                observado_total = prev["observadoTotal"]
         cat_meta_lookup[c] = {
             "nombre": nombre,
-            "reportados": safe_int(row.get("subtipos_reportados"), 0),
-            "capturados": safe_int(row.get("subtipos_capturados"), 0),
-            "observadoTotal": safe_int(row.get("publicaciones_observadas_task34"), 0),
+            "reportados": reportados,
+            "capturados": capturados,
+            "observadoTotal": observado_total,
         }
 
     # Index detalle manifest by id for joining onto publicaciones
@@ -764,14 +780,23 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
             ):
                 cat_code_labels[cc] = p["categoria"]
 
+    for cat in catalogos:
+        cc = cat["categoriaCodigo"]
+        if cc:
+            placeholder = f"Categoría {cc}"
+            if cc not in cat_code_labels or (
+                cat_code_labels[cc] == placeholder and cat["categoria"] != placeholder
+            ):
+                cat_code_labels[cc] = cat["categoria"]
+
     # Prefer classification metadata names when present so resumen.json.porCategoria,
-    # publicaciones.json, and publicaciones.csv agree on every category code.
+    # publicaciones.{json,csv}, and catalogos.{json,csv} agree on every category code.
     for cc, meta in cat_meta_lookup.items():
         if cc and meta.get("nombre"):
             cat_code_labels[cc] = meta["nombre"]
 
-    # Propagate finalized category labels back to individual publication records so
-    # resumen.json.porCategoria, publicaciones.json, and publicaciones.csv agree.
+    # Propagate finalized category labels back to individual publication and catalog records so
+    # resumen.json.porCategoria, publicaciones.{json,csv}, and catalogos.{json,csv} agree.
     for p in publicaciones:
         cc = p["categoriaCodigo"]
         if cc and cc in cat_code_labels:
@@ -779,6 +804,14 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
     for csv_row, p_code in zip(pub_csv_rows, pub_csv_cat_codes):
         if p_code and p_code in cat_code_labels:
             csv_row[6] = cat_code_labels[p_code]
+    for cat in catalogos:
+        cc = cat["categoriaCodigo"]
+        if cc and cc in cat_code_labels:
+            cat["categoria"] = cat_code_labels[cc]
+    for csv_row in cat_csv_rows:
+        c_code = csv_row[0]
+        if c_code and c_code in cat_code_labels:
+            csv_row[1] = cat_code_labels[c_code]
 
     baseline_raw = reconciliation.get("verified_task34_baseline")
     baseline: dict[str, Any] = baseline_raw if isinstance(baseline_raw, dict) else {}
