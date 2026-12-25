@@ -1,0 +1,7 @@
+categoria_codigo,categoria_nombre,id_parametrica_categoria,id_parametrica,codigo_parametrica,nombre_parametrica,fuente_captura
+1,INSTRUMENTOS,1001,1009,1001,Aumento de Capital Social,task_34_verified_sample
+1,INSTRUMENTOS,1001,1002,1002,"Constitución de Sociedad Comercial S.A., Sociedad en Comandita por Acciones Constituidas por Acto Único o por Suscripción Pública de Acciones",task_34_verified_sample
+1,INSTRUMENTOS,1001,1001,1003,"Constitución de Sociedad Comercial S.R.L., Sociedad Colectiva o Sociedad en Comandita Simple",task_34_verified_sample
+2,CONVOCATORIAS Y AVISOS,1002,1019,2000,Cancelación Anticipada de Títulos,task_34_verified_sample
+2,CONVOCATORIAS Y AVISOS,1002,1016,2001,Convocatoria a Asamblea/Junta General,task_34_verified_sample
+2,CONVOCATORIAS Y AVISOS,1002,1014,2002,Notificación de Cambio de Dirección,task_34_verified_sample

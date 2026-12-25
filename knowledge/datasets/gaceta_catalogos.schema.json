@@ -1,0 +1,13 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+  "primaryKey": ["id_parametrica"],
+  "fields": [
+    { "name": "categoria_codigo", "type": "string", "title": "Código de categoría", "description": "Código de categoría padre (1..4).", "constraints": { "required": true } },
+    { "name": "categoria_nombre", "type": "string", "title": "Nombre de categoría", "description": "Etiqueta oficial de la categoría padre." },
+    { "name": "id_parametrica_categoria", "type": "string", "title": "ID paramétrico de categoría", "description": "Identificador interno de la categoría padre (ej. 1001, 1002)." },
+    { "name": "id_parametrica", "type": "string", "title": "ID paramétrico de subtipo", "description": "Identificador interno único del subtipo.", "constraints": { "required": true } },
+    { "name": "codigo_parametrica", "type": "string", "title": "Código paramétrico de subtipo", "description": "Código utilizado en tipoPublicacion al consultar POST /publicaciones.", "constraints": { "required": true } },
+    { "name": "nombre_parametrica", "type": "string", "title": "Nombre de subtipo", "description": "Nombre oficial del subtipo de publicación." },
+    { "name": "fuente_captura", "type": "string", "title": "Fuente de captura", "description": "Etiqueta de trazabilidad del origen del registro." }
+  ]
+}

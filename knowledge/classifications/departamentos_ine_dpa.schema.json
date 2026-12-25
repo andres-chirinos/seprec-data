@@ -1,0 +1,14 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+  "primaryKey": ["codigo_ine"],
+  "fields": [
+    { "name": "codigo_ine", "type": "string", "title": "Código INE DPA", "constraints": { "required": true, "pattern": "^0[1-9]$" } },
+    { "name": "departamento", "type": "string", "title": "Departamento", "constraints": { "required": true } },
+    { "name": "sigla", "type": "string", "title": "Sigla", "constraints": { "required": true } },
+    { "name": "capital", "type": "string", "title": "Capital" },
+    { "name": "lat", "type": "number", "title": "Latitud de referencia" },
+    { "name": "lon", "type": "number", "title": "Longitud de referencia" },
+    { "name": "superficie_km2", "type": "integer", "title": "Superficie (km²)" },
+    { "name": "poblacion_2024", "type": "integer", "title": "Población 2024" }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+  "primaryKey": ["id"],
+  "fields": [
+    { "name": "id", "type": "string", "title": "ID de publicación", "description": "Identificador numérico único de la publicación en la API de la Gaceta.", "constraints": { "required": true } },
+    { "name": "codigo", "type": "string", "title": "Código de publicación", "description": "Código visible del acto publicado (ej. 128330/2026 o PUBAZMB00103)." },
+    { "name": "titulo", "type": "string", "title": "Título", "description": "Título del acto o publicación comercial." },
+    { "name": "resumen", "type": "string", "title": "Resumen", "description": "Resumen o extracto textual de la publicación." },
+    { "name": "fecha_publicacion", "type": "string", "title": "Fecha de publicación (ISO 8601)", "description": "Marca temporal UTC devuelta por el endpoint (ej. 2026-12-24T21:18:06.000Z)." },
+    { "name": "fecha_publicacion_formato", "type": "string", "title": "Fecha de publicación (YYYY/MM/DD)", "description": "Fecha formateada por la API de la Gaceta." },
+    { "name": "semestre", "type": "string", "title": "Semestre", "description": "Partición semestral derivada en formato YYYY-H1 (ene–jun) o YYYY-H2 (jul–dic).", "constraints": { "pattern": "^[0-9]{4}-H[12]$" } },
+    { "name": "categoria_codigo", "type": "string", "title": "Código de categoría", "description": "Código de categoría de primer nivel (1..4); vacío si la captura no atribuyó categoría." },
+    { "name": "categoria_nombre", "type": "string", "title": "Nombre de categoría", "description": "Etiqueta oficial de la categoría de publicación." },
+    { "name": "tipo_publicacion_codigo", "type": "string", "title": "Código de subtipo", "description": "Código paramétrico de subtipo o centinela SIN_SUBTIPO cuando no fue atribuido en catálogo." },
+    { "name": "tipo_publicacion_nombre", "type": "string", "title": "Nombre de subtipo", "description": "Descripción del subtipo paramétrico o etiqueta de ausencia." },
+    { "name": "matricula", "type": "string", "title": "Matrícula actual", "description": "Identificador registral comercial actual preservado como cadena." },
+    { "name": "matricula_anterior", "type": "string", "title": "Matrícula anterior", "description": "Matrícula histórica de 8 dígitos preservada como cadena con ceros a la izquierda." },
+    { "name": "razon_social", "type": "string", "title": "Razón social", "description": "Nombre comercial o denominación de la empresa (puede corresponder a persona natural en EMPRESA UNIPERSONAL)." },
+    { "name": "fuente_captura", "type": "string", "title": "Fuente de captura", "description": "Etiqueta de trazabilidad del origen de la fila (ej. task_34_verified_sample o live_api)." }
+  ]
+}

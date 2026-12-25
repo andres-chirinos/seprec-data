@@ -1,0 +1,13 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+  "primaryKey": ["categoria_codigo"],
+  "fields": [
+    { "name": "categoria_codigo", "type": "string", "title": "Código de categoría", "constraints": { "required": true, "enum": ["1", "2", "3", "4"] } },
+    { "name": "id_parametrica_categoria", "type": "string", "title": "ID paramétrico de categoría" },
+    { "name": "categoria_nombre", "type": "string", "title": "Nombre de categoría", "constraints": { "required": true } },
+    { "name": "subtipos_reportados", "type": "integer", "title": "Subtipos reportados en task-34" },
+    { "name": "subtipos_capturados", "type": "integer", "title": "Subtipos capturados literalmente" },
+    { "name": "publicaciones_observadas_task34", "type": "integer", "title": "Total de publicaciones observado en task-34" },
+    { "name": "estado_subcatalogo", "type": "string", "title": "Estado de captura del subcatálogo" }
+  ]
+}

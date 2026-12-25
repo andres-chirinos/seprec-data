@@ -1,0 +1,3 @@
+source_code,target_code,valid_from,valid_to,cardinality,rule_ref
+420,02,2025-08-30,,1:1,/rules/mapeo_departamentos_seprec_ine.md
+421,03,2025-08-30,,1:1,/rules/mapeo_departamentos_seprec_ine.md

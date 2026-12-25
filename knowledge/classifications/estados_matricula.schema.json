@@ -1,0 +1,10 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+  "primaryKey": ["id_estado_actualizacion"],
+  "fields": [
+    { "name": "id_estado_actualizacion", "type": "string", "title": "ID de estado de actualización", "constraints": { "required": true } },
+    { "name": "codigo_estado_actualizacion", "type": "string", "title": "Código corto de estado" },
+    { "name": "nombre_estado_actualizacion", "type": "string", "title": "Nombre de estado de matrícula", "constraints": { "required": true } },
+    { "name": "fuente_captura", "type": "string", "title": "Fuente de captura" }
+  ]
+}

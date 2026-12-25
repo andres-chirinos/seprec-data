@@ -1,0 +1,27 @@
+{
+  "schema_version": "0.4",
+  "concept_id": "services/gaceta-comercio-api",
+  "resources": [
+    {
+      "id": "gaceta-comercio-rest-api",
+      "access_kind": "data-service",
+      "endpoint_uri": "https://servicios.seprec.gob.bo/api/publicaciones",
+      "conforms_to": "openapi-rest:3.1",
+      "resource_selector": "publicaciones",
+      "supported_formats": [
+        "application/json",
+        "application/pdf"
+      ],
+      "capabilities": [
+        "catalog-listing",
+        "filtered-search",
+        "record-detail"
+      ],
+      "contract_ref": "services/gaceta-comercio-api.openapi.yaml",
+      "max_bytes_hint": 12582912,
+      "max_features_hint": 100,
+      "read_only": true,
+      "connector_id": "http-openapi-client"
+    }
+  ]
+}
