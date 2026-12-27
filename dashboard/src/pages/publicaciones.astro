@@ -13,10 +13,13 @@ import {
 } from '../lib/data';
 import { normalizeSearchText } from '../scripts/ui';
 
+const PAGE_SIZE = 50;
 const resumen = loadSyncedJson<ResumenData>('resumen.json');
 const publicaciones = loadSyncedJson<PublicacionItem[]>('publicaciones.json');
 const catalogos = loadSyncedJson<CatalogoItem[]>('catalogos.json');
 const aranceles = loadSyncedJson<ArancelItem[]>('aranceles.json');
+const initialPublicaciones = publicaciones.slice(0, PAGE_SIZE);
+const initialTotalPages = Math.max(1, Math.ceil(publicaciones.length / PAGE_SIZE));
 
 const semestres = [...new Set(publicaciones.map((p) => p.semestre))].sort();
 const categorias = [...new Set(['Instrumentos', 'Convocatorias y avisos', 'Memorias', 'Balances', ...publicaciones.map((p) => p.categoria)])];
@@ -117,7 +120,7 @@ const kpiItems = [
             <button class="btn-secondary" type="button" id="pub-reset-btn">Limpiar</button>
           </div>
           <p id="pub-status" class="results-status" role="status" aria-live="polite">
-            Mostrando {fmtNum(publicaciones.length)} de {fmtNum(publicaciones.length)} publicaciones.
+            Mostrando {fmtNum(initialPublicaciones.length)} de {fmtNum(publicaciones.length)} publicaciones.
           </p>
         </div>
       </form>
@@ -144,31 +147,31 @@ const kpiItems = [
                 <caption id="pub-table-caption">Listado de publicaciones comerciales verificadas</caption>
                 <thead>
                   <tr>
-                    <th scope="col" data-type="text">
+                    <th scope="col" data-type="text" data-sort-key="titulo">
                       <button type="button" commandfor="pub-table" command="--sort" class="sort-btn" aria-description="Ordenable">
                         <span>Publicación</span>
                         <SortIcon />
                       </button>
                     </th>
-                    <th scope="col" data-type="text">
+                    <th scope="col" data-type="text" data-sort-key="razonSocial">
                       <button type="button" commandfor="pub-table" command="--sort" class="sort-btn" aria-description="Ordenable">
                         <span>Razón social</span>
                         <SortIcon />
                       </button>
                     </th>
-                    <th scope="col" data-type="text">
+                    <th scope="col" data-type="text" data-sort-key="matricula">
                       <button type="button" commandfor="pub-table" command="--sort" class="sort-btn" aria-description="Ordenable">
                         <span>Matrícula</span>
                         <SortIcon />
                       </button>
                     </th>
-                    <th scope="col" data-type="text">
+                    <th scope="col" data-type="text" data-sort-key="fecha">
                       <button type="button" commandfor="pub-table" command="--sort" class="sort-btn" aria-description="Ordenable">
                         <span>Fecha</span>
                         <SortIcon />
                       </button>
                     </th>
-                    <th scope="col" data-type="text">
+                    <th scope="col" data-type="text" data-sort-key="subtipo">
                       <button type="button" commandfor="pub-table" command="--sort" class="sort-btn" aria-description="Ordenable">
                         <span>Subtipo</span>
                         <SortIcon />
@@ -178,7 +181,7 @@ const kpiItems = [
                   </tr>
                 </thead>
                 <tbody id="pub-tbody">
-                  {publicaciones.slice(0, 50).map((pub) => (
+                  {initialPublicaciones.map((pub) => (
                     <tr
                       data-id={pub.id}
                       data-semestre={pub.semestre}
@@ -208,6 +211,13 @@ const kpiItems = [
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div id="pub-pagination" class="filter-actions" style="margin-block-start: 1rem;" hidden={publicaciones.length <= PAGE_SIZE}>
+              <div class="button-group">
+                <button class="btn-secondary" type="button" id="pub-prev-btn" disabled>Anterior</button>
+                <button class="btn-secondary" type="button" id="pub-next-btn" disabled={initialTotalPages <= 1}>Siguiente</button>
+              </div>
+              <span id="pub-page-info" class="card-meta">Página 1 de {fmtNum(initialTotalPages)}</span>
             </div>
             <div id="pub-empty" class="empty-state" hidden>
               <strong>Sin coincidencias</strong>
@@ -308,10 +318,21 @@ const kpiItems = [
   </dialog>
 
   <script>
-    import { enhanceSortableTable, normalizeSearchText, setTextElement } from '../scripts/ui';
+    import {
+      bindTableSortCommands,
+      formatNumberEs,
+      normalizeSearchText,
+      setTextElement,
+    } from '../scripts/ui';
     import { renderVerticalBars, PALETTE } from '../scripts/charts';
     import type { PublicacionItem } from '../lib/data';
 
+    interface IndexedPublicacion extends PublicacionItem {
+      _search: string;
+    }
+
+    const PAGE_SIZE = 50;
+    const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
     const baseUrl = (window as unknown as { __APP_BASE__?: string }).__APP_BASE__ || '/';
     const form = document.getElementById('pub-filter-form') as HTMLFormElement | null;
     const table = document.getElementById('pub-table') as HTMLTableElement | null;
@@ -319,14 +340,29 @@ const kpiItems = [
     const emptyEl = document.getElementById('pub-empty');
     const statusEl = document.getElementById('pub-status');
     const sortStatus = document.getElementById('pub-sort-status');
+    const paginationEl = document.getElementById('pub-pagination');
+    const prevBtn = document.getElementById('pub-prev-btn') as HTMLButtonElement | null;
+    const nextBtn = document.getElementById('pub-next-btn') as HTMLButtonElement | null;
+    const pageInfo = document.getElementById('pub-page-info');
     const chartEl = document.getElementById('pub-chart');
     const dialog = document.getElementById('publicacion-dialog') as HTMLDialogElement | null;
     const dialogBody = document.getElementById('pub-dialog-body');
     const resetBtn = document.getElementById('pub-reset-btn');
 
-    if (table) enhanceSortableTable(table, sortStatus);
+    let allItems: IndexedPublicacion[] = [];
+    let filteredItems: IndexedPublicacion[] = [];
+    let itemsById = new Map<string, IndexedPublicacion>();
+    let currentPage = 1;
+    let activeSortKey: string | null = null;
+    let activeSortDir: 'ascending' | 'descending' = 'ascending';
 
-    let itemsById = new Map<string, PublicacionItem>();
+    function sortValue(item: IndexedPublicacion, key: string): string {
+      if (key === 'razonSocial') return item.razonSocial || '';
+      if (key === 'matricula') return item.matricula || item.matriculaAnterior || '';
+      if (key === 'fecha') return item.fecha || '';
+      if (key === 'subtipo') return item.subtipo || '';
+      return item.titulo || '';
+    }
 
     function renderDetail(item: PublicacionItem) {
       if (!dialogBody || !dialog) return;
@@ -367,18 +403,102 @@ const kpiItems = [
       if (!dialog.open) dialog.showModal();
     }
 
-    function bindRowButtons() {
-      document.querySelectorAll<HTMLButtonElement>('[data-open-pub]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.openPub || '';
-          const item = itemsById.get(id);
-          if (item) renderDetail(item);
-        });
-      });
+    function buildRow(pub: IndexedPublicacion): HTMLTableRowElement {
+      const tr = document.createElement('tr');
+      tr.dataset.id = pub.id;
+
+      const th = document.createElement('th');
+      th.scope = 'row';
+      th.dataset.value = pub.titulo;
+      th.textContent = pub.titulo;
+      setTextElement(th, 'span', `${pub.codigo} · ${pub.semestre}`, 'cell-sub');
+      tr.appendChild(th);
+
+      const tdRazon = document.createElement('td');
+      tdRazon.dataset.label = 'Razón social';
+      tdRazon.dataset.value = pub.razonSocial;
+      tdRazon.textContent = pub.razonSocial;
+      tr.appendChild(tdRazon);
+
+      const tdMat = document.createElement('td');
+      tdMat.dataset.label = 'Matrícula';
+      tdMat.className = 'cell-code';
+      tdMat.dataset.value = pub.matricula;
+      tdMat.textContent = pub.matricula || 'Sin dato';
+      if (pub.matriculaAnterior) {
+        setTextElement(tdMat, 'span', `Ant. ${pub.matriculaAnterior}`, 'cell-sub');
+      }
+      tr.appendChild(tdMat);
+
+      const tdFecha = document.createElement('td');
+      tdFecha.dataset.label = 'Fecha';
+      tdFecha.className = 'cell-code';
+      tdFecha.dataset.value = pub.fecha;
+      tdFecha.textContent = pub.fecha;
+      tr.appendChild(tdFecha);
+
+      const tdSub = document.createElement('td');
+      tdSub.dataset.label = 'Subtipo';
+      tdSub.dataset.value = pub.subtipo;
+      setTextElement(tdSub, 'span', pub.subtipo, 'badge badge-neutral');
+      tr.appendChild(tdSub);
+
+      const tdAction = document.createElement('td');
+      tdAction.dataset.label = 'Ficha';
+      tdAction.className = 'cell-action';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-link';
+      btn.dataset.openPub = pub.id;
+      btn.textContent = 'Ver';
+      tdAction.appendChild(btn);
+      tr.appendChild(tdAction);
+
+      return tr;
     }
 
-    function applyFilters() {
-      if (!form || !tbody) return;
+    function renderCurrentPage() {
+      if (!tbody) return;
+      const total = filteredItems.length;
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+      if (currentPage < 1) currentPage = 1;
+
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = filteredItems.slice(start, start + PAGE_SIZE);
+
+      const frag = document.createDocumentFragment();
+      for (const pub of pageItems) {
+        frag.appendChild(buildRow(pub));
+      }
+      tbody.replaceChildren(frag);
+
+      if (emptyEl) emptyEl.hidden = total > 0;
+      if (table) table.hidden = total === 0;
+      if (paginationEl) paginationEl.hidden = total <= PAGE_SIZE;
+      if (prevBtn) prevBtn.disabled = currentPage <= 1;
+      if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
+      if (pageInfo) {
+        pageInfo.textContent = `Página ${formatNumberEs(currentPage)} de ${formatNumberEs(totalPages)}`;
+      }
+      if (statusEl) {
+        if (total === 0) {
+          statusEl.textContent = `Mostrando 0 de ${formatNumberEs(allItems.length)} publicaciones.`;
+        } else {
+          statusEl.textContent = `Mostrando ${formatNumberEs(pageItems.length)} de ${formatNumberEs(total)} publicaciones.`;
+        }
+      }
+    }
+
+    function applySort() {
+      if (!activeSortKey) return;
+      const key = activeSortKey;
+      const factor = activeSortDir === 'ascending' ? 1 : -1;
+      filteredItems.sort((a, b) => factor * collator.compare(sortValue(a, key), sortValue(b, key)));
+    }
+
+    function applyFilters(resetPage = true) {
+      if (!form) return;
       const fd = new FormData(form);
       const q = normalizeSearchText(String(fd.get('q') || '').trim());
       const mat = String(fd.get('matricula') || '').trim();
@@ -386,33 +506,23 @@ const kpiItems = [
       const cat = String(fd.get('categoria') || '');
       const sub = String(fd.get('subtipo') || '');
 
-      const rows = Array.from(tbody.rows);
-      let visible = 0;
       const semCounts = new Map<string, number>();
+      filteredItems = [];
 
-      for (const row of rows) {
-        const okQ = !q || normalizeSearchText(row.dataset.search || '').includes(q);
-        const okMat =
-          !mat ||
-          (row.dataset.matricula || '').includes(mat) ||
-          (row.dataset.matriculaAnterior || '').includes(mat);
-        const okSem = !sem || row.dataset.semestre === sem;
-        const okCat = !cat || row.dataset.categoria === cat;
-        const okSub = !sub || row.dataset.subtipo === sub;
-        const show = okQ && okMat && okSem && okCat && okSub;
-        row.hidden = !show;
-        if (show) {
-          visible += 1;
-          const s = row.dataset.semestre || 'Sin periodo';
-          semCounts.set(s, (semCounts.get(s) || 0) + 1);
-        }
+      for (const pub of allItems) {
+        if (q && !pub._search.includes(q)) continue;
+        if (mat && !pub.matricula.includes(mat) && !pub.matriculaAnterior.includes(mat)) continue;
+        if (sem && pub.semestre !== sem) continue;
+        if (cat && pub.categoria !== cat) continue;
+        if (sub && pub.subtipo !== sub) continue;
+        filteredItems.push(pub);
+        const s = pub.semestre || 'Sin periodo';
+        semCounts.set(s, (semCounts.get(s) || 0) + 1);
       }
 
-      if (emptyEl) emptyEl.hidden = visible > 0;
-      if (table) table.hidden = visible === 0;
-      if (statusEl) {
-        statusEl.textContent = `Mostrando ${visible} de ${rows.length} publicaciones.`;
-      }
+      applySort();
+      if (resetPage) currentPage = 1;
+      renderCurrentPage();
 
       if (chartEl) {
         const chartData = Array.from(semCounts.entries())
@@ -425,27 +535,70 @@ const kpiItems = [
       }
     }
 
+    if (table) {
+      bindTableSortCommands(table, (button, th, direction) => {
+        activeSortKey = th.dataset.sortKey || 'titulo';
+        activeSortDir = direction;
+        applySort();
+        currentPage = 1;
+        renderCurrentPage();
+        if (sortStatus) {
+          const label = button.textContent?.trim() || 'columna';
+          const dirText = direction === 'ascending' ? 'ascendente' : 'descendente';
+          const rowWord = filteredItems.length === 1 ? 'fila' : 'filas';
+          sortStatus.textContent = `Ordenado por ${label}, orden ${dirText}, ${formatNumberEs(filteredItems.length)} ${rowWord}.`;
+        }
+      });
+    }
+
+    if (tbody) {
+      tbody.addEventListener('click', (ev) => {
+        const target = ev.target as Element | null;
+        const btn = target?.closest<HTMLButtonElement>('[data-open-pub]');
+        if (!btn) return;
+        const item = itemsById.get(btn.dataset.openPub || '');
+        if (item) renderDetail(item);
+      });
+    }
+
+    prevBtn?.addEventListener('click', () => {
+      if (currentPage > 1) {
+        currentPage -= 1;
+        renderCurrentPage();
+      }
+    });
+
+    nextBtn?.addEventListener('click', () => {
+      const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+      if (currentPage < totalPages) {
+        currentPage += 1;
+        renderCurrentPage();
+      }
+    });
+
     async function init() {
       const resp = await fetch(`${baseUrl}data/publicaciones.json`);
       if (resp.ok) {
         const items = (await resp.json()) as PublicacionItem[];
-        itemsById = new Map(items.map((i) => [i.id, i]));
+        allItems = items.map((i) => ({
+          ...i,
+          _search: normalizeSearchText(`${i.titulo} ${i.resumen} ${i.razonSocial} ${i.codigo}`),
+        }));
+        itemsById = new Map(allItems.map((i) => [i.id, i]));
       }
-      bindRowButtons();
 
-      // Hydrate initial filters from URL query string (from global Buscar dialog)
       const params = new URLSearchParams(window.location.search);
       const qInput = document.getElementById('pub-q') as HTMLInputElement | null;
       const matInput = document.getElementById('pub-mat') as HTMLInputElement | null;
       if (qInput && params.has('q')) qInput.value = params.get('q') || '';
       if (matInput && params.has('matricula')) matInput.value = params.get('matricula') || '';
 
-      applyFilters();
+      applyFilters(true);
 
       if (form) {
         form.addEventListener('submit', (e) => {
           e.preventDefault();
-          applyFilters();
+          applyFilters(true);
         });
       }
       if (qInput) {
@@ -459,7 +612,7 @@ const kpiItems = [
           if (window.location.search) {
             window.history.replaceState({}, '', window.location.pathname);
           }
-          applyFilters();
+          applyFilters(true);
         });
       }
     }

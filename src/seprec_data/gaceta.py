@@ -778,6 +778,7 @@ def _paginate_publicaciones(
     limite: int,
     max_pages_override: int | None = None,
     checkpoint_context: Mapping[str, Any] | None = None,
+    on_page: Callable[[list[dict[str, Any]]], None] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Paginate POST publicaciones cleanly using math.ceil(total / limite)."""
     if max_pages_override is not None and (
@@ -832,9 +833,11 @@ def _paginate_publicaciones(
         if not filas:
             break
 
-        for fila in filas:
-            if isinstance(fila, Mapping):
-                collected.append(dict(fila))
+        page_filas = [dict(fila) for fila in filas if isinstance(fila, Mapping)]
+        if page_filas:
+            collected.extend(page_filas)
+            if on_page is not None:
+                on_page(page_filas)
 
         pagina += 1
 
@@ -937,6 +940,30 @@ def fetch_publicaciones_semester(
             if not sub_code:
                 continue
             sub_name = normalize_whitespace(sub.get("nombre_parametrica"))
+
+            def _emit_sub_page(
+                page_rows: list[dict[str, Any]],
+                _cat_code: str = cat_code,
+                _cat_name: str | None = cat_name,
+                _sub_code: str = sub_code,
+                _sub_name: str | None = sub_name,
+            ) -> None:
+                if on_batch is None:
+                    return
+                norm_page = [
+                    normalize_publicacion_row(
+                        raw,
+                        categoria_codigo=_cat_code,
+                        categoria_nombre=_cat_name,
+                        tipo_publicacion_codigo=_sub_code,
+                        tipo_publicacion_nombre=_sub_name,
+                        semestre=semester,
+                    )
+                    for raw in page_rows
+                ]
+                if norm_page:
+                    on_batch(norm_page)
+
             raw_rows, sub_total = _paginate_publicaciones(
                 client,
                 url,
@@ -947,6 +974,7 @@ def fetch_publicaciones_semester(
                 limite=limite,
                 max_pages_override=max_pages_per_query,
                 checkpoint_context={"stage": "publicaciones_subtipo", "semestre": semester},
+                on_page=_emit_sub_page if on_batch is not None else None,
             )
             sum_subtipos_reported += sub_total
             subtype_counts[sub_code] = len(raw_rows)
@@ -961,8 +989,6 @@ def fetch_publicaciones_semester(
                 )
                 for raw in raw_rows
             ]
-            if on_batch is not None and normalized:
-                on_batch(normalized)
             for norm in normalized:
                 if norm["id"] is not None:
                     subtype_ids.add(norm["id"])
@@ -972,6 +998,27 @@ def fetch_publicaciones_semester(
                 preserve_subtype_fields=PRESERVE_TAXONOMY_FIELDS,
                 sin_subtipo_value=SIN_SUBTIPO_CODE,
             )
+
+        def _emit_general_page(
+            page_rows: list[dict[str, Any]],
+            _cat_code: str = cat_code,
+            _cat_name: str | None = cat_name,
+        ) -> None:
+            if on_batch is None:
+                return
+            norm_page = [
+                normalize_publicacion_row(
+                    raw,
+                    categoria_codigo=_cat_code,
+                    categoria_nombre=_cat_name,
+                    tipo_publicacion_codigo=SIN_SUBTIPO_CODE,
+                    tipo_publicacion_nombre=SIN_SUBTIPO_NAME,
+                    semestre=semester,
+                )
+                for raw in page_rows
+            ]
+            if norm_page:
+                on_batch(norm_page)
 
         # General pass per category captures records lacking a subtype assignment (1:0 preservation)
         general_raw, total_api = _paginate_publicaciones(
@@ -984,6 +1031,7 @@ def fetch_publicaciones_semester(
             limite=limite,
             max_pages_override=max_pages_per_query,
             checkpoint_context={"stage": "publicaciones_general", "semestre": semester},
+            on_page=_emit_general_page if on_batch is not None else None,
         )
         general_normalized = [
             normalize_publicacion_row(
@@ -996,8 +1044,6 @@ def fetch_publicaciones_semester(
             )
             for raw in general_raw
         ]
-        if on_batch is not None and general_normalized:
-            on_batch(general_normalized)
         solo_general_ids = {
             norm["id"]
             for norm in general_normalized

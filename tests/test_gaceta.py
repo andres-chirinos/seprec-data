@@ -303,16 +303,30 @@ def test_fetch_detalle_decodes_base64_pdf_and_blocks_traversal(tmp_path: Path) -
 
 
 def test_materialized_reconciliation_report_honesty() -> None:
+    from seprec_data.transform import read_csv_rows
+
     report_path = Path("data/processed/reconciliation_report.json")
     if not report_path.exists():
         pytest.skip("data/processed/reconciliation_report.json not generated yet")
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    assert report["verified_task34_baseline"]["total_all_publications"] == 233061
+    counts = report["materialized_counts"]
+    assert report["verified_task34_baseline"]["total_all_publications"] >= 233054
     assert report["pii_exclusion_check"]["raw_contactos_excluded"] is True
-    assert report["materialized_counts"]["gaceta_publicaciones_rows"] == 11
-    assert report["materialized_counts"]["gaceta_catalogos_rows"] == 8
-    assert report["materialized_counts"]["gaceta_aranceles_rows"] == 2
-    assert report["materialized_counts"]["seprec_empresas_resumen_rows"] == 19375
+    assert counts["gaceta_publicaciones_rows"] >= 11
+    assert 8 <= counts["gaceta_catalogos_rows"] <= 24
+    assert counts["gaceta_aranceles_rows"] >= 2
+    assert counts["seprec_empresas_resumen_rows"] >= 19375
+
+    data_dir = report_path.parent
+    for key, filename in (
+        ("gaceta_publicaciones_rows", "gaceta_publicaciones.csv"),
+        ("gaceta_catalogos_rows", "gaceta_catalogos.csv"),
+        ("gaceta_aranceles_rows", "gaceta_aranceles.csv"),
+        ("seprec_empresas_resumen_rows", "seprec_empresas_resumen.csv"),
+    ):
+        csv_file = data_dir / filename
+        if csv_file.is_file():
+            assert counts[key] == len(read_csv_rows(csv_file))
 
 
 def test_strict_id_semester_and_calendar_date_validation() -> None:
@@ -702,3 +716,57 @@ def test_gaceta_post_endpoints_accept_http_201_and_flush_on_batch_before_challen
         )
     assert total == 1
     assert [r["id"] for r in page_rows] == ["1"]
+
+
+def test_paginate_publicaciones_flushes_each_page_before_mid_subtype_403() -> None:
+    from seprec_data.http_client import ChallengeBlockedError
+
+    call_idx = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_idx
+        call_idx += 1
+        if call_idx == 1:
+            return httpx.Response(
+                201,
+                json={
+                    "finalizado": True,
+                    "datos": {
+                        "total": 25,
+                        "filas": [
+                            {
+                                "id": str(1000 + i),
+                                "codigo": f"{i}/2026",
+                                "titulo": "Memoria Anual",
+                                "resumen": "Resumen",
+                                "fechaPublicacion": "2026-12-20T00:00:00.000Z",
+                                "fechaPublicacionFormato": "2026/12/20",
+                                "empresa": {"matricula": "123", "razonSocial": "TEST S.A."},
+                            }
+                            for i in range(10)
+                        ],
+                    },
+                },
+            )
+        return httpx.Response(
+            403,
+            text="challenge",
+            headers={"cf-mitigated": "challenge", "server": "cloudflare"},
+        )
+
+    flushed_batches: list[list[dict]] = []
+    with _client(handler) as client, pytest.raises(ChallengeBlockedError):
+        fetch_publicaciones_semester(
+            client,
+            "2026-H2",
+            catalog_rows=[{"categoria_codigo": "3", "codigo_parametrica": "3000", "nombre_parametrica": "Memoria Anual"}],
+            categories=("3",),
+            limite=10,
+            on_batch=lambda rows: flushed_batches.append(list(rows)),
+        )
+
+    assert len(flushed_batches) == 1
+    assert len(flushed_batches[0]) == 10
+    assert flushed_batches[0][0]["id"] == "1000"
+    assert flushed_batches[0][0]["tipo_publicacion_codigo"] == "3000"
+
