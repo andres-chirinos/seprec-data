@@ -314,3 +314,54 @@ def test_sync_stratified_sampling_preserves_all_9_departments_and_estado_labels(
     assert resumen["referenciaPortal"]["memorias"] == 9402
     assert resumen["referenciaPortal"]["balances"] == 453
 
+
+def test_sync_sanitizes_incidental_pii_and_technical_tokens_in_free_text(tmp_path: Path) -> None:
+    mod = _load_sync_module()
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    out_dir = tmp_path / "out"
+
+    def write_csv(name: str, headers: list[str], rows: list[list[str]]) -> None:
+        with (data_dir / name).open("w", encoding="utf-8", newline="\n") as fh:
+            writer = csv.writer(fh, lineterminator="\n")
+            writer.writerow(headers)
+            writer.writerows(rows)
+
+    raw_resumen = (
+        "Contacto prueba@dominio.bo celular 7012-3456 ref campo_interno via OpenAPI."
+    )
+    write_csv(
+        "gaceta_publicaciones.csv",
+        ["id", "codigo", "titulo", "resumen", "fecha_publicacion", "fecha_publicacion_formato", "semestre", "categoria_codigo", "categoria_nombre", "tipo_publicacion_codigo", "tipo_publicacion_nombre", "matricula", "matricula_anterior", "razon_social"],
+        [["9001", "1/2026", "Aviso con ref_prueba", raw_resumen, "2026-12-20T00:00:00.000Z", "2026/12/20", "2026-H2", "1", "INSTRUMENTOS", "1001", "Aumento de Capital Social", "12345", "", "EMPRESA TEST S.R.L."]],
+    )
+    write_csv("gaceta_catalogos.csv", ["categoria_codigo", "categoria_nombre", "codigo_parametrica", "nombre_parametrica"], [])
+    write_csv("gaceta_aranceles.csv", ["categoria_nombre", "tipo_publicacion_nombre", "monto_bs", "moneda"], [])
+    write_csv("gaceta_detalle_manifest.csv", ["id", "codigo", "codigo_anterior", "titulo", "resumen", "fecha_publicacion", "fecha_publicacion_formato", "matricula", "matricula_anterior", "razon_social", "tiene_pdf", "bytes_pdf", "base64_length", "texto_completo"], [])
+    write_csv(
+        "seprec_empresas_resumen.csv",
+        ["id", "estado", "nit", "matricula", "matricula_anterior", "razon_social", "nombre_estado_actualizacion", "nombre_tipo_unidad_economica", "mes_cierre_gestion", "ultimo_anio_actualizacion", "objeto_social", "ine_dpa_codigo", "nombre_direccion_departamento", "provincia_nombre", "municipio_nombre", "latitud", "longitud"],
+        [],
+    )
+    (data_dir / "reconciliation_report.json").write_text(
+        json.dumps({"generated_at": "2026-12-26T00:00:00Z", "status": "ok"}),
+        encoding="utf-8",
+    )
+
+    before_pub = (data_dir / "gaceta_publicaciones.csv").read_text(encoding="utf-8")
+    counts = mod.sync(data_dir, REPO_ROOT / "knowledge", out_dir)
+    assert counts["publicaciones"] == 1
+    assert (data_dir / "gaceta_publicaciones.csv").read_text(encoding="utf-8") == before_pub
+
+    pubs = json.loads((out_dir / "publicaciones.json").read_text(encoding="utf-8"))
+    assert "prueba@dominio.bo" not in pubs[0]["resumen"]
+    assert "[correo reservado]" in pubs[0]["resumen"]
+    assert "7012-3456" not in pubs[0]["resumen"]
+    assert "[teléfono reservado]" in pubs[0]["resumen"]
+    assert "campo_interno" not in pubs[0]["resumen"]
+    assert "campo-interno" in pubs[0]["resumen"]
+    assert "OpenAPI" not in pubs[0]["resumen"]
+    assert "[término técnico]" in pubs[0]["resumen"]
+    assert "ref-prueba" in pubs[0]["titulo"]
+
+

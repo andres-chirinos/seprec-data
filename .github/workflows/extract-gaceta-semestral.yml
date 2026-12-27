@@ -216,6 +216,8 @@ jobs:
             --to-semester "$TO_SEMESTER"
             --overlap-days "$OVERLAP_DAYS"
             --limit "$LIMIT"
+            --min-interval 1.5
+            --jitter 0.5
             --out-dir data/processed
             --checkpoint data/checkpoints/gaceta.json
           )
@@ -230,17 +232,16 @@ jobs:
 
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
           if [ "$rc" -eq 42 ]; then
-            echo "::warning::Gaceta extraction stopped fail-closed (exit 42): HTTP 403 / Cloudflare challenge detected. Checkpoint preserved; configure repository variable SEPREC_RUNNER to run from an authorized IP."
+            echo "::warning::Gaceta extraction stopped fail-closed (exit 42): HTTP 403 / Cloudflare challenge detected. Any partial progress flushed to data/processed/ will be synced and committed before failing closed; configure repository variable SEPREC_RUNNER to run from an authorized IP."
             {
               echo "### Extracción de Gaceta detenida (HTTP 403 / reto Cloudflare)"
               echo ""
               echo "- Código de salida: \`42\` (detención segura *fail-closed*, sin evasión de retos)."
               echo "- Rango solicitado: \`${FROM_SEMESTER}\` a \`${TO_SEMESTER}\`."
               echo "- El archivo de checkpoint (\`data/checkpoints/\`) se publica como artefacto temporal por 7 días."
-              echo "- No se realizaron commits sobre \`data/processed/\` ni \`knowledge/\`."
+              echo "- Si se capturaron filas antes del reto, se sincronizan y publican antes de finalizar con estado fallido (\`42\`)."
               echo "- Para reanudar desde una IP autorizada, defina la variable de repositorio \`SEPREC_RUNNER\` (p. ej. \`[\"self-hosted\", \"linux\"]\`)."
             } >> "$GITHUB_STEP_SUMMARY"
-            exit 42
           elif [ "$rc" -ne 0 ]; then
             echo "::error::Gaceta extraction failed with exit code $rc."
             exit "$rc"
@@ -272,24 +273,113 @@ jobs:
               echo "### Actualización de Empresas detenida (HTTP 403 / reto Cloudflare)"
               echo ""
               echo "- Código de salida: \`42\` (detención segura *fail-closed*)."
-              echo "- No se realizaron commits sobre \`data/processed/\` ni \`knowledge/\`."
               echo "- Defina \`SEPREC_RUNNER\` para ejecutar desde una IP autorizada."
             } >> "$GITHUB_STEP_SUMMARY"
-            exit 42
           elif [ "$emp_rc" -ne 0 ]; then
             echo "::error::Empresas extraction failed with exit code $emp_rc."
             exit "$emp_rc"
           fi
 
+      - name: Sync Gaceta classifications from captured catalogs
+        if: steps.extract_gaceta.outputs.rc == '0' || steps.extract_gaceta.outputs.rc == '42'
+        run: |
+          uv run python - <<'PY'
+          import csv
+          from pathlib import Path
+
+          cat_csv = Path("data/processed/gaceta_catalogos.csv")
+          sub_csv = Path("knowledge/classifications/gaceta_subtipos.csv")
+          cls_csv = Path("knowledge/classifications/gaceta_categorias.csv")
+
+          if not cat_csv.is_file():
+              print("No gaceta_catalogos.csv found; skipping classification sync.")
+              raise SystemExit(0)
+
+          with cat_csv.open(encoding="utf-8", newline="") as fh:
+              reader = csv.DictReader(fh)
+              cat_fields = list(reader.fieldnames or [])
+              incoming = [dict(r) for r in reader]
+
+          if not incoming or not cat_fields:
+              print("gaceta_catalogos.csv empty; skipping classification sync.")
+              raise SystemExit(0)
+
+          existing_sub: list[dict[str, str]] = []
+          if sub_csv.is_file():
+              with sub_csv.open(encoding="utf-8", newline="") as fh:
+                  reader = csv.DictReader(fh)
+                  existing_sub = [dict(r) for r in reader]
+
+          merged: dict[tuple[str, str], dict[str, str]] = {}
+          for src_row in existing_sub + incoming:
+              key = (
+                  str(src_row.get("categoria_codigo") or "").strip(),
+                  str(src_row.get("codigo_parametrica") or "").strip(),
+              )
+              if not any(key):
+                  continue
+              prev = merged.get(key)
+              if prev is None:
+                  merged[key] = {k: str(src_row.get(k) or "") for k in cat_fields}
+              else:
+                  for k in cat_fields:
+                      val = str(src_row.get(k) or "")
+                      if val:
+                          prev[k] = val
+
+          ordered = sorted(
+              merged.values(),
+              key=lambda r: (
+                  int(r["categoria_codigo"]) if r["categoria_codigo"].isdigit() else 999,
+                  int(r["codigo_parametrica"]) if r["codigo_parametrica"].isdigit() else 999999,
+                  r["codigo_parametrica"],
+              ),
+          )
+          with sub_csv.open("w", encoding="utf-8", newline="\n") as fh:
+              writer = csv.DictWriter(fh, fieldnames=cat_fields, lineterminator="\n")
+              writer.writeheader()
+              writer.writerows(ordered)
+
+          if cls_csv.is_file():
+              counts: dict[str, int] = {}
+              for row in ordered:
+                  cc = row["categoria_codigo"].strip()
+                  counts[cc] = counts.get(cc, 0) + 1
+              with cls_csv.open(encoding="utf-8", newline="") as fh:
+                  reader = csv.DictReader(fh)
+                  cls_fields = list(reader.fieldnames or [])
+                  cls_rows = [dict(r) for r in reader]
+              for crow in cls_rows:
+                  cc = str(crow.get("categoria_codigo") or "").strip()
+                  captured = counts.get(cc, int(crow.get("subtipos_capturados") or 0))
+                  reported = int(crow.get("subtipos_reportados") or 0)
+                  if captured > reported:
+                      reported = captured
+                      crow["subtipos_reportados"] = str(reported)
+                  crow["subtipos_capturados"] = str(captured)
+                  if reported > 0 and captured >= reported:
+                      crow["estado_subcatalogo"] = "completo"
+                  elif captured > 0:
+                      crow["estado_subcatalogo"] = "parcial_bloqueado_cloudflare"
+              with cls_csv.open("w", encoding="utf-8", newline="\n") as fh:
+                  writer = csv.DictWriter(fh, fieldnames=cls_fields, lineterminator="\n")
+                  writer.writeheader()
+                  writer.writerows(cls_rows)
+
+          print(f"Synced {len(ordered)} subtype rows into {sub_csv}.")
+          PY
+
       - name: Synchronize ODKN checksums and validate CSV hygiene
-        if: steps.extract_gaceta.outputs.rc == '0'
+        if: steps.extract_gaceta.outputs.rc == '0' || steps.extract_gaceta.outputs.rc == '42'
         run: uv run seprec-data sync-odkn --knowledge-dir knowledge --data-dir data/processed
 
       - name: Commit and push updated data and metadata
-        if: steps.extract_gaceta.outputs.rc == '0'
+        if: steps.extract_gaceta.outputs.rc == '0' || steps.extract_gaceta.outputs.rc == '42'
         env:
           FROM_SEMESTER: ${{ steps.params.outputs.from_semester }}
           TO_SEMESTER: ${{ steps.params.outputs.to_semester }}
+          GACETA_RC: ${{ steps.extract_gaceta.outputs.rc }}
+          EMPRESAS_RC: ${{ steps.extract_empresas.outputs.rc }}
         run: |
           set -o pipefail
           git config user.name "github-actions[bot]"
@@ -361,7 +451,12 @@ jobs:
             exit 1
           }
 
-          git commit -m "data(gaceta): semiannual sync ${FROM_SEMESTER}..${TO_SEMESTER}"
+          if [ "$GACETA_RC" = "42" ] || [ "$EMPRESAS_RC" = "42" ]; then
+            COMMIT_MSG="data(gaceta): partial sync ${FROM_SEMESTER}..${TO_SEMESTER} (before HTTP 403)"
+          else
+            COMMIT_MSG="data(gaceta): semiannual sync ${FROM_SEMESTER}..${TO_SEMESTER}"
+          fi
+          git commit -m "$COMMIT_MSG"
 
           # Note: pushes made with the default GITHUB_TOKEN do not trigger downstream
           # on: push workflows (validate.yml / deploy-pages.yml) automatically.
@@ -413,3 +508,9 @@ jobs:
           path: data/checkpoints/
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: Fail closed if Cloudflare challenge occurred
+        if: steps.extract_gaceta.outputs.rc == '42' || steps.extract_empresas.outputs.rc == '42'
+        run: |
+          echo "::warning::Stopping workflow fail-closed with exit code 42 after preserving checkpoints and any flushed partial data."
+          exit 42

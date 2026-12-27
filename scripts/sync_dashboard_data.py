@@ -222,6 +222,17 @@ def collapse_ws(val: str | None) -> str:
     return " ".join(clean_str(val).split())
 
 
+def sanitize_public_free_text(value: str) -> str:
+    """Redact incidental contact PII and technical tokens strictly in public explorer outputs."""
+    if not value:
+        return value
+    cleaned = EMAIL_VALUE_RE.sub("[correo reservado]", value)
+    cleaned = BOLIVIAN_MOBILE_RE.sub("[teléfono reservado]", cleaned)
+    cleaned = SNAKE_CASE_RE.sub(lambda m: m.group(0).replace("_", "-"), cleaned)
+    cleaned = BANNED_PUBLIC_RE.sub("[término técnico]", cleaned)
+    return cleaned
+
+
 def _soft_title_es(text: str) -> str:
     def cap_token(tok: str, idx: int) -> str:
         m = re.match(r"^([^\wÁÉÍÓÚÜÑáéíóúüñ]*)(.*)$", tok)
@@ -561,9 +572,9 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
             row.get("fecha_publicacion_formato", ""),
         )
         semestre = clean_str(row.get("semestre")) or "Sin periodo"
-        razon = collapse_ws(row.get("razon_social"))
-        titulo = collapse_ws(row.get("titulo"))
-        resumen = collapse_ws(row.get("resumen"))
+        razon = sanitize_public_free_text(collapse_ws(row.get("razon_social")))
+        titulo = sanitize_public_free_text(collapse_ws(row.get("titulo")))
+        resumen = sanitize_public_free_text(collapse_ws(row.get("resumen")))
         matricula = clean_str(row.get("matricula"))
         matricula_ant = clean_str(row.get("matricula_anterior"))
         codigo = clean_str(row.get("codigo"))
@@ -574,7 +585,7 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
             if det
             else ""
         )
-        texto_comp = clean_str(det.get("texto_completo")) if det else ""
+        texto_comp = sanitize_public_free_text(collapse_ws(det.get("texto_completo"))) if det else ""
         cod_ant = clean_str(det.get("codigo_anterior")) if det else ""
 
         publicaciones.append(
@@ -670,15 +681,15 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
                 clean_str(row.get("id")),
                 clean_str(row.get("codigo")),
                 clean_str(row.get("codigo_anterior")),
-                collapse_ws(row.get("titulo")),
-                collapse_ws(row.get("resumen")),
+                sanitize_public_free_text(collapse_ws(row.get("titulo"))),
+                sanitize_public_free_text(collapse_ws(row.get("resumen"))),
                 format_date_iso_short(
                     row.get("fecha_publicacion", ""),
                     row.get("fecha_publicacion_formato", ""),
                 ),
                 clean_str(row.get("matricula")),
                 clean_str(row.get("matricula_anterior")),
-                collapse_ws(row.get("razon_social")),
+                sanitize_public_free_text(collapse_ws(row.get("razon_social"))),
                 tiene_pdf_es,
                 tam,
             ]
@@ -701,13 +712,13 @@ def sync(data_dir: Path, knowledge_dir: Path, out_dir: Path) -> dict[str, int]:
             if codigo_ine in depto_lookup
             else friendly_title(row.get("nombre_direccion_departamento", ""), {}, "Sin departamento")
         )
-        razon = collapse_ws(row.get("razon_social"))
+        razon = sanitize_public_free_text(collapse_ws(row.get("razon_social")))
         matricula = clean_str(row.get("matricula"))
         matricula_ant = clean_str(row.get("matricula_anterior"))
         nit = clean_str(row.get("nit"))
         mes_cierre = clean_str(row.get("mes_cierre_gestion"))
         ultimo_anio = clean_str(row.get("ultimo_anio_actualizacion"))
-        objeto = collapse_ws(row.get("objeto_social"))
+        objeto = sanitize_public_free_text(collapse_ws(row.get("objeto_social")))
         provincia = friendly_title(row.get("provincia_nombre", ""), {}, "")
         municipio = friendly_title(row.get("municipio_nombre", ""), {}, "")
         coords = parse_bolivia_coords(row.get("latitud"), row.get("longitud"))

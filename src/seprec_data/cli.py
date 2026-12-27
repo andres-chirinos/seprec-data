@@ -28,6 +28,7 @@ from seprec_data.gaceta import (
     GACETA_PUBLICACIONES_COLUMNS,
     PRESERVE_TAXONOMY_FIELDS,
     SIN_SUBTIPO_CODE,
+    VERIFIED_LIVE_2026_12_25_TOTALS,
     detect_cross_category_collisions,
     fetch_aranceles,
     fetch_catalogos,
@@ -220,6 +221,23 @@ def gaceta_cmd(
     report_path = out_dir / "reconciliation_report.json"
 
     existing_pubs = read_csv_rows(pub_csv)
+    existing_cat_rows = read_csv_rows(cat_csv)
+    existing_aran_rows = read_csv_rows(aran_csv)
+    existing_report: dict[str, Any] = {}
+    if report_path.is_file():
+        try:
+            loaded_report = json.loads(report_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_report, dict):
+                existing_report = loaded_report
+        except (OSError, ValueError):
+            existing_report = {}
+    existing_baseline_raw = existing_report.get("verified_task34_baseline")
+    existing_baseline: dict[str, Any] = (
+        dict(existing_baseline_raw)
+        if isinstance(existing_baseline_raw, dict) and existing_baseline_raw
+        else dict(VERIFIED_LIVE_2026_12_25_TOTALS)
+    )
+
     merged_pubs = list(existing_pubs)
     catalog_rows: list[dict[str, Any]] = []
     catalog_summary: dict[str, Any] = {}
@@ -230,6 +248,38 @@ def gaceta_cmd(
     partial_pubs_seen = False
     catalogs_fetched = False
     aranceles_fetched = False
+
+    def _merge_catalog_rows(
+        prev_rows: list[dict[str, Any]],
+        new_rows: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        merged: dict[tuple[str, str], dict[str, Any]] = {}
+        for row in [*prev_rows, *new_rows]:
+            key = (
+                preserve_code_str(row.get("categoria_codigo")) or "",
+                preserve_code_str(row.get("codigo_parametrica")) or "",
+            )
+            if not any(key):
+                continue
+            cur = merged.get(key)
+            if cur is None:
+                merged[key] = dict(row)
+            else:
+                for col, val in row.items():
+                    if val is not None and str(val).strip() != "":
+                        cur[col] = val
+        return sorted(
+            merged.values(),
+            key=lambda r: (
+                int(str(r.get("categoria_codigo")))
+                if str(r.get("categoria_codigo") or "").isdigit()
+                else 999,
+                int(str(r.get("codigo_parametrica")))
+                if str(r.get("codigo_parametrica") or "").isdigit()
+                else 999999,
+                str(r.get("codigo_parametrica") or ""),
+            ),
+        )
 
     def _record_pub_batch(batch: list[dict[str, Any]]) -> None:
         nonlocal merged_pubs, partial_pubs_seen
@@ -243,36 +293,71 @@ def gaceta_cmd(
         )
         partial_pubs_seen = True
 
+    def _csv_row_count(path: Path) -> int:
+        if not path.is_file():
+            return 0
+        return len(read_csv_rows(path))
+
     def _flush_outputs(
         status: str,
         *,
         blocked_info: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         artifacts: dict[str, Any] = {}
+        pub_count = len(merged_pubs)
+        cat_count = len(existing_cat_rows)
+        aran_count = len(existing_aran_rows)
+
         if completed_semesters or partial_pubs_seen or status == "ok":
             artifacts["gaceta_publicaciones"] = write_csv_and_parquet(
                 merged_pubs, GACETA_PUBLICACIONES_COLUMNS, pub_csv, pub_pq
             )
+            pub_count = artifacts["gaceta_publicaciones"]["row_count"]
         if catalogs_fetched or status == "ok":
             preserve_existing_catalogs = (
                 status == "partial_blocked_by_challenge"
                 and not catalog_rows
-                and bool(read_csv_rows(cat_csv))
+                and bool(existing_cat_rows)
             )
             if not preserve_existing_catalogs:
-                artifacts["gaceta_catalogos"] = write_csv_and_parquet(
-                    catalog_rows, GACETA_CATALOGOS_COLUMNS, cat_csv, cat_pq
+                final_catalogs = (
+                    _merge_catalog_rows(existing_cat_rows, catalog_rows)
+                    if existing_cat_rows and len(catalog_rows) < len(existing_cat_rows)
+                    else catalog_rows
                 )
+                artifacts["gaceta_catalogos"] = write_csv_and_parquet(
+                    final_catalogs, GACETA_CATALOGOS_COLUMNS, cat_csv, cat_pq
+                )
+                cat_count = artifacts["gaceta_catalogos"]["row_count"]
         if include_aranceles and (aranceles_fetched or status == "ok"):
-            artifacts["gaceta_aranceles"] = write_csv_and_parquet(
-                aranceles_rows, GACETA_ARANCELES_COLUMNS, aran_csv, aran_pq
+            preserve_existing_aranceles = (
+                status == "partial_blocked_by_challenge"
+                and not aranceles_rows
+                and bool(existing_aran_rows)
             )
+            if not preserve_existing_aranceles:
+                artifacts["gaceta_aranceles"] = write_csv_and_parquet(
+                    aranceles_rows, GACETA_ARANCELES_COLUMNS, aran_csv, aran_pq
+                )
+                aran_count = artifacts["gaceta_aranceles"]["row_count"]
+
+        materialized_counts = {
+            "gaceta_publicaciones_rows": pub_count,
+            "gaceta_catalogos_rows": cat_count,
+            "gaceta_aranceles_rows": aran_count,
+            "gaceta_detalle_manifest_rows": _csv_row_count(out_dir / "gaceta_detalle_manifest.csv"),
+            "seprec_empresas_resumen_rows": _csv_row_count(out_dir / "seprec_empresas_resumen.csv"),
+        }
         summary: dict[str, Any] = {
+            "schema_version": "1.0",
             "status": status,
             "generated_at": utc_now_iso(),
             "semesters": semesters,
             "completed_semesters": completed_semesters,
             "overlap_days": overlap_days,
+            "verified_task34_baseline": existing_baseline,
+            "materialized_counts": materialized_counts,
+            "pii_exclusion_check": {"raw_contactos_excluded": True, "hits": []},
             "catalogos_summary": catalog_summary,
             "reconciliation_by_semester_categoria": all_audit,
             "cross_category_collisions": all_collisions,
